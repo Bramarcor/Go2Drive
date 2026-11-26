@@ -1,87 +1,183 @@
+//go:build windows
+
 package main
 
 import (
 	"embed"
-
-	"log"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
-)
 
-// Wails uses Go's `embed` package to embed the frontend files into the binary.
-// Any files in the frontend/dist folder will be embedded into the binary and
-// made available to the frontend.
-// See https://pkg.go.dev/embed for more information.
+	"go2drive/internal/cli"
+	"go2drive/internal/config"
+	"go2drive/internal/ipc"
+	"go2drive/internal/tray"
+	"go2drive/internal/win32"
+)
 
 //go:embed all:frontend/dist
 var assets embed.FS
 
-func init() {
-	// Register a custom event whose associated data type is string.
-	// This is not required, but the binding generator will pick up registered events
-	// and provide a strongly typed JS/TS API for them.
-	application.RegisterEvent[string]("time")
-}
+//go:embed build/windows/icon.ico
+var trayIcon []byte
 
-// main function serves as the application's entry point. It initializes the application, creates a window,
-// and starts a goroutine that emits a time-based event every second. It subsequently runs the application and
-// logs any error that might occur.
+const (
+	fileOpenMaxRetries = 3
+	fileOpenRetryDelay = 300 * time.Millisecond
+)
+
 func main() {
+	// Evaluate CLI arguments before initializing Wails, WebView2, SQLite, or SystemTray.
+	handled, minimized, err := cli.HandleEarlyExit(os.Args[1:])
+	if handled {
+		if err != nil {
+			os.Exit(1)
+		}
+		os.Exit(0)
+	}
 
-	// Create a new Wails application by providing the necessary options.
-	// Variables 'Name' and 'Description' are for application metadata.
-	// 'Assets' configures the asset server with the 'FS' variable pointing to the frontend files.
-	// 'Bind' is a list of Go struct instances. The frontend has access to the methods of these instances.
-	// 'Mac' options tailor the application when running an macOS.
+	// Enforce single daemon instance via global Windows Mutex.
+	mutex, err := win32.AcquireSingleInstanceMutex(win32.SingleInstanceMutexName)
+	if err != nil {
+		if errors.Is(err, win32.ErrAlreadyRunning) {
+			_ = ipc.SendCommand(ipc.CmdShowConfig)
+			os.Exit(0)
+		}
+		os.Exit(1)
+	}
+	defer func() {
+		_ = mutex.Release()
+	}()
+
+	dataDir, err := config.EnsureDataDir()
+	if err != nil {
+		os.Exit(1)
+	}
+
+	logger, logCloser, err := config.NewLogger(config.LogPath(dataDir))
+	if err != nil {
+		logger = slog.New(slog.NewTextHandler(io.Discard, nil))
+	} else {
+		defer func() {
+			_ = logCloser.Close()
+		}()
+	}
+
+	cfg, err := config.Load(config.ConfigPath(dataDir))
+	if err != nil {
+		logger.Error("failed to load configuration, using defaults", "error", err)
+		cfg = config.DefaultConfig()
+	}
+	logger.Info("Go2Drive daemon starting",
+		"minimized", minimized,
+		"root_folder", cfg.RootFolderName,
+	)
+
+	var pipeServer *ipc.Server
+
 	app := application.New(application.Options{
-		Name:        "go2drive",
-		Description: "A demo of using raw HTML & CSS",
-		Services: []application.Service{
-			application.NewService(&GreetService{}),
-		},
+		Name:        "Go2Drive",
+		Description: "Intercepta documentos locales y los abre en Google Drive",
+		Logger:      logger,
+		LogLevel:    slog.LevelWarn,
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(assets),
 		},
-		Mac: application.MacOptions{
-			ApplicationShouldTerminateAfterLastWindowClosed: true,
+		Windows: application.WindowsOptions{
+			DisableQuitOnLastWindowClosed: true,
 		},
 	})
 
-	// Create a new window with the necessary options.
-	// 'Title' is the title of the window.
-	// 'Mac' options tailor the window when running on macOS.
-	// 'BackgroundColour' is the background colour of the window.
-	// 'URL' is the URL that will be loaded into the webview.
-	app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Title: "Window 1",
-		// Window sized to the golden ratio (1000 / 618 ≈ 1.618).
-		Width:  1000,
-		Height: 618,
-		Mac: application.MacWindow{
-			InvisibleTitleBarHeight: 50,
-			Backdrop:                application.MacBackdropTranslucent,
-			TitleBar:                application.MacTitleBarHiddenInset,
-		},
-		BackgroundColour: application.NewRGB(6, 7, 15),
-		URL:              "/",
-	})
-
-	// Create a goroutine that emits an event containing the current time every second.
-	// The frontend can listen to this event and update the UI accordingly.
-	go func() {
-		for {
-			now := time.Now().Format(time.RFC1123)
-			app.Event.Emit("time", now)
-			time.Sleep(time.Second)
+	cleanup := func() {
+		if pipeServer != nil {
+			if closeErr := pipeServer.Close(); closeErr != nil {
+				logger.Error("close named pipe server", "error", closeErr)
+			}
 		}
-	}()
-
-	// Run the application. This blocks until the application has been exited.
-	err := app.Run()
-
-	// If an error occurred while running the application, log it and exit.
-	if err != nil {
-		log.Fatal(err)
+		_ = mutex.Release()
+		if logCloser != nil {
+			_ = logCloser.Close()
+		}
 	}
+	app.OnShutdown(cleanup)
+
+	trayMgr := tray.NewManager(app, trayIcon, logger, func() {
+		logger.Info("exit requested from system tray")
+	})
+
+	pipeServer, err = ipc.NewServer(ipc.PipeName, ipc.Handlers{
+		OnOpenFile: func(path string) error {
+			if trayMgr.IsPaused() {
+				logger.Info("interception paused; ignoring file", "path", path)
+				return nil
+			}
+			return acquireSourceFileForAck(path, logger)
+		},
+		OnShowConfig: func() {
+			trayMgr.ShowConfigWindow()
+		},
+		OnQuit: func() {
+			logger.Info("quit requested via named pipe")
+			app.Quit()
+		},
+	}, logger)
+	if err != nil {
+		logger.Error("failed to start named pipe server", "error", err)
+		os.Exit(1)
+	}
+
+	if err := app.Run(); err != nil {
+		logger.Error("application run failed", "error", err)
+		os.Exit(1)
+	}
+}
+
+// acquireSourceFileForAck validates and opens the incoming file before the Named Pipe
+// server returns ACK, protecting temporary attachments from premature deletion.
+func acquireSourceFileForAck(path string, logger *slog.Logger) error {
+	base := strings.ToLower(filepath.Base(path))
+	if strings.HasPrefix(base, "~$") ||
+		strings.HasSuffix(base, ".tmp") ||
+		strings.HasSuffix(base, ".crdownload") ||
+		strings.HasSuffix(base, ".part") {
+		logger.Debug("ignoring temporary file", "path", path)
+		return nil
+	}
+
+	var lastErr error
+	for attempt := 0; attempt < fileOpenMaxRetries; attempt++ {
+		if attempt > 0 {
+			time.Sleep(fileOpenRetryDelay)
+		}
+		f, err := os.Open(path)
+		if err != nil {
+			lastErr = err
+			if errors.Is(err, os.ErrNotExist) {
+				break
+			}
+			continue
+		}
+		info, statErr := f.Stat()
+		_ = f.Close()
+		if statErr != nil {
+			lastErr = statErr
+			continue
+		}
+		if info.Size() == 0 {
+			logger.Debug("ignoring 0-byte file", "path", path)
+			return nil
+		}
+		logger.Info("IPC file acquired before ACK", "path", path, "size", info.Size())
+		return nil
+	}
+
+	logger.Error("failed to open IPC file", "path", path, "error", lastErr)
+	return fmt.Errorf("open source file %q: %w", path, lastErr)
 }
