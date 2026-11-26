@@ -1,0 +1,387 @@
+//go:build windows
+
+package processor
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"go2drive/internal/auth"
+	"go2drive/internal/browser"
+	"go2drive/internal/config"
+	"go2drive/internal/drive"
+	"go2drive/internal/win32"
+)
+
+const (
+	maxWorkers     = 3
+	fileRetries    = 3
+	fileRetryDelay = 300 * time.Millisecond
+)
+
+// PostAction defines callbacks invoked after a successful upload.
+type PostAction struct {
+	// OpenInBrowser opens the webViewLink in the user's configured browser.
+	OpenInBrowser func(url string, accountEmail string) error
+	// CopyToClipboard copies a string to the Windows clipboard.
+	CopyToClipboard func(text string) error
+	// OpenAuthBrowser opens the system browser for OAuth consent.
+	OpenAuthBrowser func(url string) error
+	// Notify sends a toast notification.
+	Notify func(title, message string)
+}
+
+type fileJob struct {
+	path string
+	file *os.File // kept open until upload finishes to protect %TEMP% attachments
+}
+
+// Queue is a FIFO queue with a bounded worker pool for processing uploads.
+type Queue struct {
+	authMgr     *auth.Manager
+	driveClient *drive.Client
+	cfgMu       sync.RWMutex
+	cfg         *config.Config
+	logger      *slog.Logger
+	post        PostAction
+
+	jobs   chan fileJob
+	wg     sync.WaitGroup
+	cancel context.CancelFunc
+	ctx    context.Context
+
+	// Holds open file handles for jobs deferred during OAuth onboarding.
+	heldMu    sync.Mutex
+	heldFiles map[string]*os.File
+
+	// Injectable file processor for unit tests.
+	processFn func(ctx context.Context, filePath string) (*drive.UploadResult, error)
+}
+
+// NewQueue creates and starts the FIFO processing queue with maxWorkers goroutines.
+func NewQueue(authMgr *auth.Manager, driveClient *drive.Client, cfg *config.Config,
+	logger *slog.Logger, post PostAction) *Queue {
+
+	if logger == nil {
+		logger = slog.New(slog.NewTextHandler(io.Discard, nil))
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	q := &Queue{
+		authMgr:     authMgr,
+		driveClient: driveClient,
+		cfg:         cfg,
+		logger:      logger,
+		post:        post,
+		jobs:        make(chan fileJob, 256),
+		cancel:      cancel,
+		ctx:         ctx,
+		heldFiles:   make(map[string]*os.File),
+	}
+	if driveClient != nil {
+		q.processFn = driveClient.ProcessFile
+	}
+
+	for i := 0; i < maxWorkers; i++ {
+		q.wg.Add(1)
+		go q.worker(i)
+	}
+
+	return q
+}
+
+// UpdateConfig replaces the in-memory config reference safely.
+func (q *Queue) UpdateConfig(cfg *config.Config) {
+	q.cfgMu.Lock()
+	q.cfg = cfg
+	q.cfgMu.Unlock()
+	if q.driveClient != nil {
+		q.driveClient.UpdateConfig(cfg)
+	}
+}
+
+func (q *Queue) snapshotConfig() config.Config {
+	q.cfgMu.RLock()
+	defer q.cfgMu.RUnlock()
+	if q.cfg == nil {
+		return *config.DefaultConfig()
+	}
+	return *q.cfg
+}
+
+// IsTempFile reports whether the filename matches Office temp or partial download patterns.
+func IsTempFile(path string) bool {
+	base := strings.ToLower(filepath.Base(path))
+	return strings.HasPrefix(base, "~$") ||
+		strings.HasSuffix(base, ".tmp") ||
+		strings.HasSuffix(base, ".crdownload") ||
+		strings.HasSuffix(base, ".part")
+}
+
+// AcquireAndEnqueue filters temporary/0-byte/disabled files, acquires an open read handle
+// with 3x300ms lock retries (so Named Pipe ACK can be returned safely afterwards),
+// and either queues the job for onboarding or sends it to the FIFO worker pool.
+func (q *Queue) AcquireAndEnqueue(filePath string) error {
+	if IsTempFile(filePath) {
+		q.logger.Debug("processor: ignoring temporary file", "path", filePath)
+		return nil
+	}
+
+	ext := strings.ToLower(filepath.Ext(filePath))
+	if !q.isExtEnabled(ext) {
+		q.logger.Debug("processor: extension not enabled", "path", filePath, "ext", ext)
+		return nil
+	}
+
+	f, size, err := q.acquireFileWithRetry(filePath)
+	if err != nil {
+		q.logger.Error("processor: file acquisition failed", "path", filePath, "error", err)
+		if q.post.Notify != nil {
+			q.post.Notify("Error", fmt.Sprintf("No se pudo acceder al archivo: %s", filepath.Base(filePath)))
+		}
+		return err
+	}
+	if size == 0 {
+		_ = f.Close()
+		q.logger.Debug("processor: ignoring 0-byte file", "path", filePath)
+		return nil
+	}
+
+	// Onboarding: if not logged in, hold file open, store path, and trigger login flow.
+	if q.authMgr != nil && !q.authMgr.IsLoggedIn() {
+		q.holdFile(filePath, f)
+		q.authMgr.EnqueuePendingFile(filePath)
+		q.logger.Info("processor: file queued for onboarding", "path", filePath)
+		q.triggerOAuthLogin()
+		return nil
+	}
+
+	q.enqueueJob(fileJob{path: filePath, file: f})
+	return nil
+}
+
+func (q *Queue) enqueueJob(job fileJob) {
+	select {
+	case q.jobs <- job:
+		q.logger.Info("processor: file enqueued", "path", job.path)
+	default:
+		if job.file != nil {
+			_ = job.file.Close()
+		}
+		q.logger.Warn("processor: queue full, dropping file", "path", job.path)
+		if q.post.Notify != nil {
+			q.post.Notify("Cola llena", "Demasiados archivos en espera, intentá más tarde")
+		}
+	}
+}
+
+func (q *Queue) holdFile(path string, f *os.File) {
+	q.heldMu.Lock()
+	if prev, ok := q.heldFiles[path]; ok && prev != nil {
+		_ = prev.Close()
+	}
+	q.heldFiles[path] = f
+	q.heldMu.Unlock()
+}
+
+func (q *Queue) releaseHeldFile(path string) *os.File {
+	q.heldMu.Lock()
+	f := q.heldFiles[path]
+	delete(q.heldFiles, path)
+	q.heldMu.Unlock()
+	return f
+}
+
+// DrainOnboardingFiles re-enqueues all files that were held during the login flow.
+func (q *Queue) DrainOnboardingFiles() {
+	if q.authMgr == nil {
+		return
+	}
+	pending := q.authMgr.DrainPendingFiles()
+	for _, p := range pending {
+		q.logger.Info("processor: re-enqueuing onboarding file", "path", p)
+		f := q.releaseHeldFile(p)
+		q.enqueueJob(fileJob{path: p, file: f})
+	}
+}
+
+func (q *Queue) triggerOAuthLogin() {
+	if q.authMgr == nil {
+		return
+	}
+	openFn := q.post.OpenAuthBrowser
+	if openFn == nil {
+		openFn = func(url string) error {
+			return browser.Open(url, "", "")
+		}
+	}
+	q.authMgr.TriggerLoginAsync(openFn)
+}
+
+func (q *Queue) isExtEnabled(ext string) bool {
+	cfg := q.snapshotConfig()
+	for _, e := range cfg.EnabledExtensions {
+		if strings.EqualFold(e, ext) {
+			return true
+		}
+	}
+	return false
+}
+
+func (q *Queue) acquireFileWithRetry(path string) (*os.File, int64, error) {
+	var lastErr error
+	for attempt := 0; attempt < fileRetries; attempt++ {
+		if attempt > 0 {
+			time.Sleep(fileRetryDelay)
+		}
+		f, err := os.Open(path)
+		if err != nil {
+			lastErr = err
+			if errors.Is(err, os.ErrNotExist) {
+				return nil, 0, err
+			}
+			continue
+		}
+		info, statErr := f.Stat()
+		if statErr != nil {
+			_ = f.Close()
+			lastErr = statErr
+			continue
+		}
+		return f, info.Size(), nil
+	}
+	return nil, 0, fmt.Errorf("file locked after %d retries: %w", fileRetries, lastErr)
+}
+
+func (q *Queue) worker(id int) {
+	defer q.wg.Done()
+	for {
+		select {
+		case <-q.ctx.Done():
+			return
+		case job, ok := <-q.jobs:
+			if !ok {
+				return
+			}
+			q.processOne(job, id)
+		}
+	}
+}
+
+func (q *Queue) processOne(job fileJob, workerID int) {
+	filePath := job.path
+	closeJobFile := func() {
+		if job.file != nil {
+			_ = job.file.Close()
+			job.file = nil
+		}
+	}
+	defer closeJobFile()
+
+	q.logger.Info("processor: processing file", "worker", workerID, "path", filePath)
+
+	if q.processFn == nil {
+		q.logger.Error("processor: processFn not configured", "path", filePath)
+		return
+	}
+
+	result, err := q.processFn(q.ctx, filePath)
+	if err != nil {
+		if drive.IsInvalidGrantError(err) && q.authMgr != nil {
+			q.authMgr.HandleInvalidGrant()
+			// Keep file handle held until re-auth completes.
+			if job.file != nil {
+				q.holdFile(filePath, job.file)
+				job.file = nil
+			}
+			q.authMgr.EnqueuePendingFile(filePath)
+			if q.post.Notify != nil {
+				q.post.Notify("Sesión expirada", "Tu sesión de Google expiró")
+			}
+			q.logger.Warn("processor: invalid grant, file re-queued for re-auth", "path", filePath)
+			q.triggerOAuthLogin()
+			return
+		}
+		if errors.Is(err, drive.ErrNoConnectivity) {
+			q.logger.Warn("processor: no internet connectivity", "path", filePath, "error", err)
+			if q.post.Notify != nil {
+				q.post.Notify("Sin conexión a internet", fmt.Sprintf("No se pudo subir %s", filepath.Base(filePath)))
+			}
+			return
+		}
+		q.logger.Error("processor: upload failed", "path", filePath, "error", err)
+		if q.post.Notify != nil {
+			q.post.Notify("Error de subida", fmt.Sprintf("No se pudo subir %s: %v", filepath.Base(filePath), err))
+		}
+		return
+	}
+
+	fileName := filepath.Base(filePath)
+	accountEmail := ""
+	if q.authMgr != nil {
+		accountEmail = q.authMgr.AccountEmail()
+	}
+
+	if q.post.Notify != nil {
+		switch {
+		case result.FromCache:
+			q.post.Notify("Abriendo desde Drive...", fileName)
+		case result.FallbackOriginal:
+			q.post.Notify("Subido sin convertir por límite de tamaño de Google", fileName)
+		default:
+			q.post.Notify("Subida completada", fileName)
+		}
+	}
+
+	// Post-action: open in browser with ?authuser=<email>.
+	if result.WebViewLink != "" && q.post.OpenInBrowser != nil {
+		targetURL := browser.BuildDriveURL(result.WebViewLink, accountEmail)
+		if err := q.post.OpenInBrowser(targetURL, accountEmail); err != nil {
+			q.logger.Error("processor: open browser failed", "error", err)
+		}
+	}
+
+	cfg := q.snapshotConfig()
+
+	// Post-action: copy clean webViewLink to clipboard.
+	if cfg.CopyLinkToClipboard && result.WebViewLink != "" && q.post.CopyToClipboard != nil {
+		if err := q.post.CopyToClipboard(result.WebViewLink); err != nil {
+			q.logger.Error("processor: copy to clipboard failed", "error", err)
+		}
+	}
+
+	// Post-action: move local file to Windows Recycle Bin.
+	// Close the open file handle before SHFileOperationW so Windows does not reject deletion.
+	if cfg.TrashLocalAfterUpload {
+		closeJobFile()
+		if err := win32.TrashFile(filePath); err != nil {
+			q.logger.Error("processor: trash local file failed", "path", filePath, "error", err)
+		} else {
+			q.logger.Info("processor: local file sent to recycle bin", "path", filePath)
+		}
+	}
+}
+
+// Close stops the worker pool and closes any held onboarding file handles.
+func (q *Queue) Close() {
+	q.cancel()
+	close(q.jobs)
+	q.wg.Wait()
+
+	q.heldMu.Lock()
+	for p, f := range q.heldFiles {
+		if f != nil {
+			_ = f.Close()
+		}
+		delete(q.heldFiles, p)
+	}
+	q.heldMu.Unlock()
+}

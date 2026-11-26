@@ -1,0 +1,524 @@
+//go:build windows
+
+package auth
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"golang.org/x/oauth2"
+	"golang.org/x/oauth2/google"
+	"google.golang.org/api/drive/v3"
+	"google.golang.org/api/option"
+)
+
+// Compile-time embedded credentials overridable via -ldflags.
+var (
+	defaultClientID     = "REPLACE_WITH_CLIENT_ID"
+	defaultClientSecret = "REPLACE_WITH_CLIENT_SECRET"
+)
+
+const (
+	driveFileScope = "https://www.googleapis.com/auth/drive.file"
+)
+
+// Manager handles the OAuth 2.0 lifecycle: config, token storage, login flow,
+// and construction of authenticated Drive clients.
+type Manager struct {
+	mu           sync.RWMutex
+	tokenPath    string
+	token        *oauth2.Token
+	accountEmail string
+	oauthConfig  *oauth2.Config
+	logger       *slog.Logger
+
+	// login state coordination (prevents concurrent OAuth tabs/servers)
+	loginMu         sync.Mutex
+	loginInProgress bool
+	onLoginSuccess  func()
+
+	// onboarding: pending files waiting for auth completion
+	pendingMu    sync.Mutex
+	pendingFiles []string
+
+	// test hooks
+	fetchEmailFn func(ctx context.Context, cfg *oauth2.Config, tok *oauth2.Token) (string, error)
+	listenFn     func(network, address string) (net.Listener, error)
+}
+
+// NewManager creates an auth manager. customClientID/customClientSecret override compiled defaults
+// if non-empty, per SPEC.md §8.
+func NewManager(tokenPath string, customClientID, customClientSecret string, logger *slog.Logger) *Manager {
+	clientID := defaultClientID
+	clientSecret := defaultClientSecret
+	if customClientID != "" {
+		clientID = customClientID
+	}
+	if customClientSecret != "" {
+		clientSecret = customClientSecret
+	}
+
+	if logger == nil {
+		logger = slog.New(slog.NewTextHandler(io.Discard, nil))
+	}
+
+	m := &Manager{
+		tokenPath: tokenPath,
+		logger:    logger,
+		oauthConfig: &oauth2.Config{
+			ClientID:     clientID,
+			ClientSecret: clientSecret,
+			Scopes:       []string{driveFileScope},
+			Endpoint:     google.Endpoint,
+		},
+		fetchEmailFn: fetchDriveUserEmail,
+		listenFn:     net.Listen,
+	}
+
+	// Try loading existing token.
+	if tok, email, err := loadToken(tokenPath); err == nil {
+		m.token = tok
+		m.accountEmail = email
+		m.logger.Info("loaded existing OAuth token", "email", email)
+	}
+
+	return m
+}
+
+// UpdateCredentials updates OAuth client credentials when configuration changes.
+func (m *Manager) UpdateCredentials(customClientID, customClientSecret string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if customClientID != "" {
+		m.oauthConfig.ClientID = customClientID
+	} else {
+		m.oauthConfig.ClientID = defaultClientID
+	}
+	if customClientSecret != "" {
+		m.oauthConfig.ClientSecret = customClientSecret
+	} else {
+		m.oauthConfig.ClientSecret = defaultClientSecret
+	}
+}
+
+// SetOnLoginSuccess registers a callback invoked once whenever an OAuth login succeeds.
+func (m *Manager) SetOnLoginSuccess(fn func()) {
+	m.mu.Lock()
+	m.onLoginSuccess = fn
+	m.mu.Unlock()
+}
+
+// tokenFile is the on-disk format for token.json including email metadata.
+type tokenFile struct {
+	oauth2.Token
+	AccountEmail string `json:"account_email,omitempty"`
+}
+
+func loadToken(path string) (*oauth2.Token, string, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, "", err
+	}
+	var tf tokenFile
+	if err := json.Unmarshal(data, &tf); err != nil {
+		return nil, "", fmt.Errorf("parse token file: %w", err)
+	}
+	if tf.AccessToken == "" && tf.RefreshToken == "" {
+		return nil, "", errors.New("token file contains empty credentials")
+	}
+	return &tf.Token, tf.AccountEmail, nil
+}
+
+func saveToken(path string, tok *oauth2.Token, email string) error {
+	tf := tokenFile{Token: *tok, AccountEmail: email}
+	data, err := json.MarshalIndent(tf, "", "  ")
+	if err != nil {
+		return fmt.Errorf("marshal token: %w", err)
+	}
+	data = append(data, '\n')
+
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return fmt.Errorf("ensure token directory: %w", err)
+	}
+
+	tmpPath := path + ".tmp"
+	f, err := os.OpenFile(tmpPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	if err != nil {
+		return fmt.Errorf("open temp token: %w", err)
+	}
+	writeErr := func() error {
+		if _, err := f.Write(data); err != nil {
+			return err
+		}
+		if err := f.Sync(); err != nil {
+			return err
+		}
+		return f.Close()
+	}()
+	if writeErr != nil {
+		_ = f.Close()
+		_ = os.Remove(tmpPath)
+		return fmt.Errorf("write temp token: %w", writeErr)
+	}
+	if err := os.Rename(tmpPath, path); err != nil {
+		_ = os.Remove(tmpPath)
+		return fmt.Errorf("rename token: %w", err)
+	}
+	return nil
+}
+
+// IsLoggedIn returns true if a token exists in memory.
+func (m *Manager) IsLoggedIn() bool {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.token != nil
+}
+
+// AccountEmail returns the authenticated user's email, or "" if not logged in.
+func (m *Manager) AccountEmail() string {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.accountEmail
+}
+
+// persistingTokenSource wraps an oauth2.TokenSource and persists refreshed tokens to token.json.
+type persistingTokenSource struct {
+	mgr  *Manager
+	base oauth2.TokenSource
+	last string
+}
+
+func (p *persistingTokenSource) Token() (*oauth2.Token, error) {
+	tok, err := p.base.Token()
+	if err != nil {
+		return nil, err
+	}
+	if tok.AccessToken != p.last {
+		p.last = tok.AccessToken
+		p.mgr.mu.Lock()
+		p.mgr.token = tok
+		email := p.mgr.accountEmail
+		tokenPath := p.mgr.tokenPath
+		p.mgr.mu.Unlock()
+		if saveErr := saveToken(tokenPath, tok, email); saveErr != nil {
+			p.mgr.logger.Warn("failed to persist refreshed token", "error", saveErr)
+		}
+	}
+	return tok, nil
+}
+
+// TokenSource returns a reusable, auto-refreshing oauth2.TokenSource.
+// Refreshed tokens are persisted atomically to token.json.
+func (m *Manager) TokenSource(ctx context.Context) (oauth2.TokenSource, error) {
+	m.mu.RLock()
+	tok := m.token
+	var cfgCopy oauth2.Config
+	if m.oauthConfig != nil {
+		cfgCopy = *m.oauthConfig
+	}
+	m.mu.RUnlock()
+
+	if tok == nil {
+		return nil, errors.New("not logged in")
+	}
+
+	base := cfgCopy.TokenSource(ctx, tok)
+	return &persistingTokenSource{
+		mgr:  m,
+		base: base,
+		last: tok.AccessToken,
+	}, nil
+}
+
+// NewDriveService creates an authenticated Drive v3 service.
+func (m *Manager) NewDriveService(ctx context.Context) (*drive.Service, error) {
+	ts, err := m.TokenSource(ctx)
+	if err != nil {
+		return nil, err
+	}
+	srv, err := drive.NewService(ctx, option.WithTokenSource(ts))
+	if err != nil {
+		return nil, fmt.Errorf("create drive service: %w", err)
+	}
+	return srv, nil
+}
+
+// HandleInvalidGrant removes the stored token and clears session state.
+// Called when API returns 401 or invalid_grant.
+func (m *Manager) HandleInvalidGrant() {
+	m.mu.Lock()
+	m.token = nil
+	m.accountEmail = ""
+	m.mu.Unlock()
+
+	if err := os.Remove(m.tokenPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+		m.logger.Error("failed to remove expired token.json", "error", err)
+	}
+	m.logger.Warn("token invalidated, user must re-authenticate")
+}
+
+// EnqueuePendingFile stores a file path to retry after login completes (onboarding flow).
+func (m *Manager) EnqueuePendingFile(path string) {
+	m.pendingMu.Lock()
+	m.pendingFiles = append(m.pendingFiles, path)
+	m.pendingMu.Unlock()
+}
+
+// DrainPendingFiles returns and clears all files queued during onboarding.
+func (m *Manager) DrainPendingFiles() []string {
+	m.pendingMu.Lock()
+	defer m.pendingMu.Unlock()
+	files := m.pendingFiles
+	m.pendingFiles = nil
+	return files
+}
+
+// TriggerLoginAsync starts the OAuth login flow in a background goroutine if one is
+// not already running, ensuring concurrent file events only open a single browser tab.
+func (m *Manager) TriggerLoginAsync(openBrowser func(url string) error) {
+	m.loginMu.Lock()
+	if m.loginInProgress {
+		m.loginMu.Unlock()
+		return
+	}
+	m.loginInProgress = true
+	m.loginMu.Unlock()
+
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+		defer cancel()
+		if err := m.StartLoginFlow(ctx, openBrowser); err != nil {
+			m.logger.Error("OAuth login flow failed", "error", err)
+		}
+	}()
+}
+
+// StartLoginFlow launches a loopback HTTP server on a free port, opens the browser
+// for OAuth consent, and blocks until the callback is received or ctx is cancelled.
+func (m *Manager) StartLoginFlow(ctx context.Context, openBrowser func(url string) error) error {
+	defer func() {
+		m.loginMu.Lock()
+		m.loginInProgress = false
+		m.loginMu.Unlock()
+	}()
+
+	// Bind to a free port on 127.0.0.1.
+	listen := m.listenFn
+	if listen == nil {
+		listen = net.Listen
+	}
+	listener, err := listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return fmt.Errorf("listen loopback: %w", err)
+	}
+	port := 0
+	if tcpAddr, ok := listener.Addr().(*net.TCPAddr); ok {
+		port = tcpAddr.Port
+	}
+	redirectURL := fmt.Sprintf("http://127.0.0.1:%d/callback", port)
+
+	state, err := randomState()
+	if err != nil {
+		_ = listener.Close()
+		return fmt.Errorf("generate oauth state: %w", err)
+	}
+
+	m.mu.RLock()
+	cfg := *m.oauthConfig
+	m.mu.RUnlock()
+	cfg.RedirectURL = redirectURL
+
+	codeCh := make(chan string, 1)
+	errCh := make(chan error, 1)
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("/callback", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("state") != state {
+			http.Error(w, "invalid oauth state", http.StatusBadRequest)
+			select {
+			case errCh <- errors.New("oauth callback error: state mismatch"):
+			default:
+			}
+			return
+		}
+		code := r.URL.Query().Get("code")
+		if code == "" {
+			errMsg := r.URL.Query().Get("error")
+			if errMsg == "" {
+				errMsg = "no authorization code received"
+			}
+			http.Error(w, errMsg, http.StatusBadRequest)
+			select {
+			case errCh <- fmt.Errorf("oauth callback error: %s", errMsg):
+			default:
+			}
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = fmt.Fprint(w, `<!DOCTYPE html><html><body>
+<h2>✅ Go2Drive vinculado correctamente</h2>
+<p>Podés cerrar esta pestaña.</p>
+<script>window.close();</script>
+</body></html>`)
+		select {
+		case codeCh <- code:
+		default:
+		}
+	})
+
+	server := &http.Server{Handler: mux}
+
+	go func() {
+		if srvErr := server.Serve(listener); srvErr != nil && !errors.Is(srvErr, http.ErrServerClosed) {
+			select {
+			case errCh <- fmt.Errorf("oauth callback server: %w", srvErr):
+			default:
+			}
+		}
+	}()
+
+	defer func() {
+		shutCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		_ = server.Shutdown(shutCtx)
+	}()
+
+	// Generate authorization URL exclusively via oauth2.Config.AuthCodeURL with AccessTypeOffline.
+	authURL := cfg.AuthCodeURL(state, oauth2.AccessTypeOffline)
+	m.logger.Info("opening browser for OAuth login",
+		"auth_url", sanitizeAuthURL(authURL, cfg.ClientSecret),
+		"redirect_url", redirectURL,
+	)
+	if err := openBrowser(authURL); err != nil {
+		return fmt.Errorf("open browser for OAuth: %w", err)
+	}
+
+	// Wait for code or cancellation.
+	var code string
+	select {
+	case code = <-codeCh:
+	case e := <-errCh:
+		return e
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+
+	// Exchange authorization code for token.
+	tok, err := cfg.Exchange(ctx, code)
+	if err != nil {
+		return fmt.Errorf("oauth code exchange: %w", err)
+	}
+
+	// Fetch the user's email using Drive About.Get (works with drive.file scope).
+	email, err := m.fetchEmailFn(ctx, &cfg, tok)
+	if err != nil {
+		m.logger.Warn("failed to fetch user email, proceeding without it", "error", err)
+	}
+
+	// Store token atomically.
+	if err := saveToken(m.tokenPath, tok, email); err != nil {
+		return fmt.Errorf("save token: %w", err)
+	}
+
+	m.mu.Lock()
+	m.token = tok
+	m.accountEmail = email
+	cb := m.onLoginSuccess
+	m.mu.Unlock()
+
+	m.logger.Info("OAuth login completed", "email", email)
+	if cb != nil {
+		cb()
+	}
+	return nil
+}
+
+func sanitizeAuthURL(rawURL, clientSecret string) string {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		if clientSecret != "" {
+			return strings.ReplaceAll(rawURL, clientSecret, "[REDACTED]")
+		}
+		return rawURL
+	}
+	q := u.Query()
+	if q.Has("client_secret") {
+		q.Set("client_secret", "[REDACTED]")
+		u.RawQuery = q.Encode()
+	}
+	sanitized := u.String()
+	if clientSecret != "" {
+		sanitized = strings.ReplaceAll(sanitized, clientSecret, "[REDACTED]")
+	}
+	return sanitized
+}
+
+func randomState() (string, error) {
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b), nil
+}
+
+// fetchDriveUserEmail retrieves the authenticated user's email address via Drive API about.get,
+// which requires only the https://www.googleapis.com/auth/drive.file scope.
+func fetchDriveUserEmail(ctx context.Context, cfg *oauth2.Config, tok *oauth2.Token) (string, error) {
+	srv, err := drive.NewService(ctx, option.WithTokenSource(cfg.TokenSource(ctx, tok)))
+	if err != nil {
+		return "", fmt.Errorf("create drive service for about.get: %w", err)
+	}
+	about, err := srv.About.Get().Fields("user(emailAddress)").Context(ctx).Do()
+	if err != nil {
+		return "", fmt.Errorf("drive about.get: %w", err)
+	}
+	if about.User == nil || about.User.EmailAddress == "" {
+		return "", errors.New("drive about.get returned empty user email")
+	}
+	return about.User.EmailAddress, nil
+}
+
+// Logout revokes the token (best-effort) and removes token.json.
+func (m *Manager) Logout(ctx context.Context) error {
+	m.mu.Lock()
+	tok := m.token
+	m.token = nil
+	m.accountEmail = ""
+	m.mu.Unlock()
+
+	// Best-effort token revocation.
+	if tok != nil && tok.AccessToken != "" {
+		revokeURL := "https://oauth2.googleapis.com/revoke?token=" + tok.AccessToken
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, revokeURL, nil)
+		if err == nil {
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			resp, err := http.DefaultClient.Do(req)
+			if err != nil {
+				m.logger.Warn("token revocation request failed", "error", err)
+			} else {
+				_ = resp.Body.Close()
+			}
+		}
+	}
+
+	if err := os.Remove(m.tokenPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("remove token.json: %w", err)
+	}
+	m.logger.Info("user logged out successfully")
+	return nil
+}

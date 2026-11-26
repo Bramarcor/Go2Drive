@@ -5,19 +5,20 @@ package main
 import (
 	"embed"
 	"errors"
-	"fmt"
 	"io"
 	"log/slog"
 	"os"
-	"path/filepath"
-	"strings"
-	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
+	"go2drive/internal/auth"
+	"go2drive/internal/browser"
 	"go2drive/internal/cli"
 	"go2drive/internal/config"
+	"go2drive/internal/db"
+	"go2drive/internal/drive"
 	"go2drive/internal/ipc"
+	"go2drive/internal/processor"
 	"go2drive/internal/tray"
 	"go2drive/internal/win32"
 )
@@ -27,11 +28,6 @@ var assets embed.FS
 
 //go:embed build/windows/icon.ico
 var trayIcon []byte
-
-const (
-	fileOpenMaxRetries = 3
-	fileOpenRetryDelay = 300 * time.Millisecond
-)
 
 func main() {
 	// Evaluate CLI arguments before initializing Wails, WebView2, SQLite, or SystemTray.
@@ -80,7 +76,26 @@ func main() {
 		"root_folder", cfg.RootFolderName,
 	)
 
+	// Initialize SQLite history store (WAL mode).
+	store, err := db.Open(config.DBPath(dataDir))
+	if err != nil {
+		logger.Error("failed to open history database", "error", err)
+		os.Exit(1)
+	}
+
+	// Initialize OAuth manager.
+	authMgr := auth.NewManager(
+		config.TokenPath(dataDir),
+		cfg.CustomClientID,
+		cfg.CustomClientSecret,
+		logger,
+	)
+
+	// Initialize Drive client.
+	driveClient := drive.NewClient(authMgr, store, cfg, config.ConfigPath(dataDir), logger)
+
 	var pipeServer *ipc.Server
+	var procQueue *processor.Queue
 
 	app := application.New(application.Options{
 		Name:        "Go2Drive",
@@ -96,9 +111,17 @@ func main() {
 	})
 
 	cleanup := func() {
+		if procQueue != nil {
+			procQueue.Close()
+		}
 		if pipeServer != nil {
 			if closeErr := pipeServer.Close(); closeErr != nil {
 				logger.Error("close named pipe server", "error", closeErr)
+			}
+		}
+		if store != nil {
+			if closeErr := store.Close(); closeErr != nil {
+				logger.Error("close sqlite store", "error", closeErr)
 			}
 		}
 		_ = mutex.Release()
@@ -112,13 +135,44 @@ func main() {
 		logger.Info("exit requested from system tray")
 	})
 
+	openAuthBrowser := func(url string) error {
+		return browser.Open(url, cfg.BrowserBinaryPath, cfg.BrowserProfileDir)
+	}
+
+	// Set up processor with post-actions.
+	postActions := processor.PostAction{
+		OpenInBrowser: func(url string, _ string) error {
+			return browser.Open(url, cfg.BrowserBinaryPath, cfg.BrowserProfileDir)
+		},
+		CopyToClipboard: func(text string) error {
+			return win32.CopyToClipboard(text)
+		},
+		OpenAuthBrowser: openAuthBrowser,
+		Notify: func(title, message string) {
+			logger.Info("notification", "title", title, "message", message)
+			// TODO: Hito 3 — integrate Wails v3 notifications service.
+		},
+	}
+
+	procQueue = processor.NewQueue(authMgr, driveClient, cfg, logger, postActions)
+
+	// Drain any files queued during onboarding/re-auth once OAuth login completes.
+	authMgr.SetOnLoginSuccess(func() {
+		procQueue.DrainOnboardingFiles()
+		app.Event.Emit("auth:changed", map[string]any{
+			"logged_in":     true,
+			"account_email": authMgr.AccountEmail(),
+		})
+	})
+
 	pipeServer, err = ipc.NewServer(ipc.PipeName, ipc.Handlers{
 		OnOpenFile: func(path string) error {
 			if trayMgr.IsPaused() {
 				logger.Info("interception paused; ignoring file", "path", path)
 				return nil
 			}
-			return acquireSourceFileForAck(path, logger)
+			// Acquire open handle before IPC ACK to protect temporary attachments.
+			return procQueue.AcquireAndEnqueue(path)
 		},
 		OnShowConfig: func() {
 			trayMgr.ShowConfigWindow()
@@ -133,51 +187,13 @@ func main() {
 		os.Exit(1)
 	}
 
+	// If not logged in and started interactively, trigger OAuth login flow.
+	if !authMgr.IsLoggedIn() && !minimized {
+		authMgr.TriggerLoginAsync(openAuthBrowser)
+	}
+
 	if err := app.Run(); err != nil {
 		logger.Error("application run failed", "error", err)
 		os.Exit(1)
 	}
-}
-
-// acquireSourceFileForAck validates and opens the incoming file before the Named Pipe
-// server returns ACK, protecting temporary attachments from premature deletion.
-func acquireSourceFileForAck(path string, logger *slog.Logger) error {
-	base := strings.ToLower(filepath.Base(path))
-	if strings.HasPrefix(base, "~$") ||
-		strings.HasSuffix(base, ".tmp") ||
-		strings.HasSuffix(base, ".crdownload") ||
-		strings.HasSuffix(base, ".part") {
-		logger.Debug("ignoring temporary file", "path", path)
-		return nil
-	}
-
-	var lastErr error
-	for attempt := 0; attempt < fileOpenMaxRetries; attempt++ {
-		if attempt > 0 {
-			time.Sleep(fileOpenRetryDelay)
-		}
-		f, err := os.Open(path)
-		if err != nil {
-			lastErr = err
-			if errors.Is(err, os.ErrNotExist) {
-				break
-			}
-			continue
-		}
-		info, statErr := f.Stat()
-		_ = f.Close()
-		if statErr != nil {
-			lastErr = statErr
-			continue
-		}
-		if info.Size() == 0 {
-			logger.Debug("ignoring 0-byte file", "path", path)
-			return nil
-		}
-		logger.Info("IPC file acquired before ACK", "path", path, "size", info.Size())
-		return nil
-	}
-
-	logger.Error("failed to open IPC file", "path", path, "error", lastErr)
-	return fmt.Errorf("open source file %q: %w", path, lastErr)
 }
