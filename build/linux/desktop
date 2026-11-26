@@ -1,0 +1,13 @@
+[Desktop Entry]
+Version=1.0
+Name=My Product
+Comment=A go2drive application
+# The Exec line includes %u to pass the URL to the application
+Exec=/usr/local/bin/go2drive.exe %u
+Terminal=false
+Type=Application
+Icon=go2drive.exe
+Categories=Utility;
+StartupWMClass=go2drive.exe
+
+ 
