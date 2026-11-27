@@ -2,6 +2,7 @@
 
 > **Versión del documento:** `0.1.0` (primer release) · **Actualizado:** 2026-11-27
 > **Implementación de referencia:** `bin\go2drive.exe` (Go 1.27.4, Wails v3.1.0)
+> **Documento vivo:** describe el comportamiento esperado del producto. Si algo no coincide con el código, la fuente de verdad es el código; este documento puede atrasarse respecto de refactors recientes.
 
 ## 1. Visión General y Alcance
 
@@ -240,6 +241,7 @@ Luego:
 * **Flujo:** OAuth loopback en `http://127.0.0.1:<puerto>/callback`, con `state` aleatorio, `access_type=offline`, timeout de 5 minutos y página de resultado propia.
 * **Credenciales:** `client_id` y `client_secret` embebidos con `-ldflags -X` al compilar. `custom_client_id` / `custom_client_secret` en `config.json` los sobreescriben por máquina.
 * **Token:** se guarda en `token.json` junto con `account_email`; el refresh se persiste de forma atómica.
+* **IPC local:** el Named Pipe `\\.\pipe\Go2DrivePipe` se crea con DACL explícita `D:P(A;;GA;;;OW)(A;;GA;;;BA)(A;;GA;;;SY)` (usuario propietario, Administradores y SYSTEM) y rechaza clientes remotos, para que ninguna otra cuenta local pueda inyectar rutas ni cerrar el daemon. El nombre del pipe es público: la autorización no depende de mantenerlo en secreto.
 * **Tipo de cliente:** OAuth **Desktop app**. El `client_secret` de una app instalada no es confidencial: viaja en el binario y puede extraerse. No da acceso a la cuenta de Google del desarrollador.
 * **Cada usuario tiene su propia sesión:** al compartir el `.exe` se comparten las credenciales de la *aplicación*, no el token ni la cuenta. Cada usuario genera su propio `token.json` y su carpeta `Go2Drive` en su Drive.
 

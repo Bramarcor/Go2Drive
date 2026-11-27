@@ -336,6 +336,8 @@ Para empezar de cero: **Limpiar historial** o cerrar la app, borrar la carpeta y
 
 ## Desarrollo y tests
 
+Si querés contribuir, el flujo completo (setup, verificación obligatoria y convenciones) está en [`CONTRIBUTING.md`](CONTRIBUTING.md).
+
 ```powershell
 go test ./...                    # todos
 go test ./internal/drive/ -v     # un paquete
