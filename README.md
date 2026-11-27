@@ -12,10 +12,19 @@ Un solo ejecutable portable (`bin\go2drive.exe`, ~26 MB), escrito en **Go + Wail
 >
 > Desarrollado con Antigravity, Claude Code y OpenCode — ver [Créditos](#créditos-y-herramientas).
 
+### Formatos soportados
+
+**Activos por defecto:** `.docx`, `.doc`, `.xlsx`, `.xls`, `.pptx`, `.ppt`.
+
+**Se pueden agregar desde Configuración → Sistema → Extensiones habilitadas** (o `enabled_extensions` en `config.json`): `.csv`, `.ods`, `.odt`, `.odp`, `.rtf`.
+
+Con la conversión a formato Google activa: `.docx`, `.doc`, `.odt` y `.rtf` van a Docs; `.xlsx`, `.xls`, `.csv` y `.ods` a Sheets; `.pptx`, `.ppt` y `.odp` a Slides. Sin conversión, se suben en su formato original. En total se soportan 11 extensiones.
+
 ---
 
 ## Índice
 
+- [Formatos soportados](#formatos-soportados)
 - [Qué es y cómo funciona](#qué-es-y-cómo-funciona)
 - [Características](#características)
 - [Stack y arquitectura](#stack-y-arquitectura)
