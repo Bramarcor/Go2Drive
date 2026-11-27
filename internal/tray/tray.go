@@ -214,10 +214,18 @@ func (m *Manager) ShowConfigWindow() {
 				BackgroundColour: application.NewRGB(248, 250, 252),
 				URL:              "/",
 			})
-			win.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
+			hideOnClose := func(e *application.WindowEvent) {
+				if m.logger != nil {
+					m.logger.Info("configuration window close intercepted, hiding")
+				}
 				win.Hide()
 				e.Cancel()
-			})
+			}
+			// Cancel the native Windows close before the common-event mapping
+			// runs, then cancel the common event as well. Both layers are
+			// needed so the window can never be destroyed by the X button.
+			win.RegisterHook(events.Windows.WindowClosing, hideOnClose)
+			win.RegisterHook(events.Common.WindowClosing, hideOnClose)
 			m.configWindow = win
 			if m.logger != nil {
 				m.logger.Info("configuration window created lazily")

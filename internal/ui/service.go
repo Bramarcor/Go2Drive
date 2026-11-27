@@ -239,12 +239,21 @@ func (s *Service) ClearHistory() error {
 
 // OpenDataDir opens %LOCALAPPDATA%\Go2Drive in Windows Explorer.
 func (s *Service) OpenDataDir() error {
-	return win32.OpenFolder(s.dataDir)
+	return s.openShellTarget("data folder", s.dataDir)
 }
 
 // OpenDefaultAppsSettings opens the Windows "Default apps" settings page.
 func (s *Service) OpenDefaultAppsSettings() error {
-	return win32.OpenDefaultAppsSettings()
+	return s.openShellTarget("default apps settings", "ms-settings:defaultapps?registeredAppUser=Go2Drive")
+}
+
+func (s *Service) openShellTarget(label, target string) error {
+	s.logger.Info("opening via shell", "target", target, "label", label)
+	if err := win32.ShellOpen(target); err != nil {
+		s.logger.Error("failed to open via shell", "target", target, "label", label, "error", err)
+		return err
+	}
+	return nil
 }
 
 // SetPaused pauses or resumes file interception from the settings window.

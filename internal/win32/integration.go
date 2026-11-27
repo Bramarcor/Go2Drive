@@ -10,8 +10,16 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+	"unsafe"
 
+	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
+)
+
+var (
+	shell32DLL                = windows.NewLazySystemDLL("shell32.dll")
+	procShellExecuteW         = shell32DLL.NewProc("ShellExecuteW")
+	swShowNormal      uintptr = 1
 )
 
 const (
@@ -158,88 +166,177 @@ func SetSendToShortcut(exePath string, enabled bool) error {
 	return nil
 }
 
-// RegisterDefaultApp advertises Go2Drive in HKCU\Software\RegisteredApplications
-// and registers the Go2Drive.Document ProgID. Windows still requires the user to
-// confirm the association in Settings (UserChoice is OS-protected).
+// RegisterDefaultApp advertises Go2Drive in HKCU\Software\RegisteredApplications,
+// registers the Go2Drive.Document ProgID, and adds the executable to Windows'
+// “Open with” list for every enabled extension. Windows still requires the user
+// to confirm the association in Settings because UserChoice is OS-protected.
 func RegisterDefaultApp(exePath string, extensions []string) error {
+	exeName := filepath.Base(exePath)
+	iconValue := fmt.Sprintf("\"%s\",0", exePath)
+	commandValue := fmt.Sprintf("\"%s\" \"%%1\"", exePath)
+
+	var errs []error
+	addErr := func(err error) {
+		if err != nil {
+			errs = append(errs, err)
+		}
+	}
+
+	// 1. HKCU\Software\RegisteredApplications
 	apps, _, err := registry.CreateKey(registry.CURRENT_USER, registeredApps, registry.SET_VALUE)
 	if err != nil {
-		return fmt.Errorf("open RegisteredApplications key: %w", err)
-	}
-	if err := apps.SetStringValue("Go2Drive", capabilitiesPath); err != nil {
+		addErr(fmt.Errorf("open RegisteredApplications key: %w", err))
+	} else {
+		addErr(apps.SetStringValue("Go2Drive", capabilitiesPath))
 		_ = apps.Close()
-		return fmt.Errorf("register application: %w", err)
 	}
-	_ = apps.Close()
 
+	// 2. Capabilities + FileAssociations. Value names MUST include the dot
+	// (e.g. ".docx"); otherwise Windows ignores the association.
 	caps, _, err := registry.CreateKey(registry.CURRENT_USER, capabilitiesPath, registry.SET_VALUE)
 	if err != nil {
-		return fmt.Errorf("create capabilities key: %w", err)
+		addErr(fmt.Errorf("create capabilities key: %w", err))
+	} else {
+		addErr(caps.SetStringValue("ApplicationName", "Go2Drive"))
+		addErr(caps.SetStringValue("ApplicationDescription", "Abre documentos locales en Google Drive"))
+		addErr(caps.SetStringValue("ApplicationIcon", iconValue))
+		_ = caps.Close()
 	}
-	_ = caps.SetStringValue("ApplicationName", "Go2Drive")
-	_ = caps.SetStringValue("ApplicationDescription", "Abre documentos locales en Google Drive")
-	_ = caps.Close()
 
 	assoc, _, err := registry.CreateKey(registry.CURRENT_USER, capabilitiesPath+`\FileAssociations`, registry.SET_VALUE)
 	if err != nil {
-		return fmt.Errorf("create file associations key: %w", err)
-	}
-	for _, ext := range extensions {
-		ext = normalizeExt(ext)
-		if ext == "" {
-			continue
+		addErr(fmt.Errorf("create file associations key: %w", err))
+	} else {
+		for _, ext := range extensions {
+			ext = normalizeExt(ext)
+			if ext == "" {
+				continue
+			}
+			addErr(assoc.SetStringValue(ext, progID))
 		}
-		if err := assoc.SetStringValue(strings.TrimPrefix(ext, "."), progID); err != nil {
-			_ = assoc.Close()
-			return fmt.Errorf("set file association for %s: %w", ext, err)
-		}
+		_ = assoc.Close()
 	}
-	_ = assoc.Close()
 
+	// 3. ProgID definition used by both Settings and Explorer.
 	progPath := `Software\Classes\` + progID
 	pk, _, err := registry.CreateKey(registry.CURRENT_USER, progPath, registry.SET_VALUE)
 	if err != nil {
-		return fmt.Errorf("create ProgID key: %w", err)
+		addErr(fmt.Errorf("create ProgID key: %w", err))
+	} else {
+		_ = pk.SetStringValue("", "Documento abrible con Go2Drive")
+		_ = pk.SetStringValue("Application", exeName)
+		_ = pk.Close()
 	}
-	_ = pk.SetStringValue("", "Documento abrible con Go2Drive")
-	_ = pk.Close()
 
 	iconKey, _, err := registry.CreateKey(registry.CURRENT_USER, progPath+`\DefaultIcon`, registry.SET_VALUE)
 	if err == nil {
-		_ = iconKey.SetStringValue("", fmt.Sprintf("\"%s\",0", exePath))
+		addErr(iconKey.SetStringValue("", iconValue))
 		_ = iconKey.Close()
 	}
 
 	cmdKey, _, err := registry.CreateKey(registry.CURRENT_USER, progPath+`\shell\open\command`, registry.SET_VALUE)
 	if err != nil {
-		return fmt.Errorf("create ProgID command key: %w", err)
+		addErr(fmt.Errorf("create ProgID command key: %w", err))
+	} else {
+		addErr(cmdKey.SetStringValue("", commandValue))
+		_ = cmdKey.Close()
 	}
-	defer cmdKey.Close()
-	if err := cmdKey.SetStringValue("", fmt.Sprintf("\"%s\" \"%%1\"", exePath)); err != nil {
-		return fmt.Errorf("set ProgID command: %w", err)
+
+	// 4. Applications\<exe> makes Go2Drive show up in the "Open with" dialog
+	// instead of the Microsoft Store suggestion.
+	appPath := `Software\Classes\Applications\` + exeName
+	if ak, _, err := registry.CreateKey(registry.CURRENT_USER, appPath, registry.SET_VALUE); err == nil {
+		_ = ak.SetStringValue("FriendlyAppName", "Go2Drive")
+		_ = ak.SetStringValue("ApplicationIcon", iconValue)
+		_ = ak.Close()
+	}
+	if ck, _, err := registry.CreateKey(registry.CURRENT_USER, appPath+`\shell\open\command`, registry.SET_VALUE); err == nil {
+		addErr(ck.SetStringValue("", commandValue))
+		_ = ck.Close()
+	}
+	if st, _, err := registry.CreateKey(registry.CURRENT_USER, appPath+`\SupportedTypes`, registry.SET_VALUE); err == nil {
+		for _, ext := range extensions {
+			ext = normalizeExt(ext)
+			if ext == "" {
+				continue
+			}
+			addErr(st.SetStringValue(ext, ""))
+		}
+		_ = st.Close()
+	}
+
+	// 5. App Paths helps Windows resolve the executable when Settings/Explorer
+	// look the application up by name.
+	if ap, _, err := registry.CreateKey(registry.CURRENT_USER,
+		`Software\Microsoft\Windows\CurrentVersion\App Paths\`+exeName, registry.SET_VALUE); err == nil {
+		addErr(ap.SetStringValue("", exePath))
+		_ = ap.Close()
+	}
+
+	// 6. Per-extension OpenWithProgids/OpenWithList. This is what populates the
+	// context menu's "Open with" submenu for each file type.
+	for _, ext := range extensions {
+		ext = normalizeExt(ext)
+		if ext == "" {
+			continue
+		}
+		if owp, _, err := registry.CreateKey(registry.CURRENT_USER, `Software\Classes\`+ext+`\OpenWithProgids`, registry.SET_VALUE); err == nil {
+			_ = owp.SetStringValue(progID, "")
+			_ = owp.Close()
+		}
+		if owl, _, err := registry.CreateKey(registry.CURRENT_USER, `Software\Classes\`+ext+`\OpenWithList`, registry.SET_VALUE); err == nil {
+			_ = owl.SetStringValue(exeName, "")
+			_ = owl.Close()
+		}
+	}
+
+	return errors.Join(errs...)
+}
+
+// ShellOpen delegates to shell32!ShellExecuteW with the "open" verb. Unlike
+// spawning explorer.exe/rundll32 this correctly handles folders, URLs and
+// ms-settings: URIs, and reports a real error code when nothing handles it.
+func ShellOpen(target string) error {
+	if strings.TrimSpace(target) == "" {
+		return errors.New("empty shell target")
+	}
+	verb, err := windows.UTF16PtrFromString("open")
+	if err != nil {
+		return fmt.Errorf("encode shell verb: %w", err)
+	}
+	file, err := windows.UTF16PtrFromString(target)
+	if err != nil {
+		return fmt.Errorf("encode shell target %q: %w", target, err)
+	}
+
+	ret, _, callErr := procShellExecuteW.Call(
+		0,
+		uintptr(unsafe.Pointer(verb)),
+		uintptr(unsafe.Pointer(file)),
+		0,
+		0,
+		swShowNormal,
+	)
+	if ret <= 32 {
+		if callErr != nil && callErr != syscall.Errno(0) {
+			return fmt.Errorf("ShellExecuteW(%q) failed with code %d: %w", target, ret, callErr)
+		}
+		return fmt.Errorf("ShellExecuteW(%q) failed with code %d", target, ret)
 	}
 	return nil
 }
 
 // OpenDefaultAppsSettings opens the Windows Settings page filtered to Go2Drive.
 func OpenDefaultAppsSettings() error {
-	cmd := exec.Command("rundll32", "url.dll,FileProtocolHandler",
-		"ms-settings:defaultapps?registeredAppUser=Go2Drive")
-	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
-	if err := cmd.Start(); err != nil {
-		return fmt.Errorf("open default apps settings: %w", err)
-	}
-	return cmd.Process.Release()
+	return ShellOpen("ms-settings:defaultapps?registeredAppUser=Go2Drive")
 }
 
 // OpenFolder opens a directory in Windows Explorer.
 func OpenFolder(path string) error {
-	cmd := exec.Command("explorer.exe", path)
-	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
-	if err := cmd.Start(); err != nil {
-		return fmt.Errorf("open folder %q: %w", path, err)
+	if strings.TrimSpace(path) == "" {
+		return errors.New("empty folder path")
 	}
-	return cmd.Process.Release()
+	return ShellOpen(path)
 }
 
 func normalizeExt(ext string) string {

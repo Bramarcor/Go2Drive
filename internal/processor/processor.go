@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"time"
@@ -297,9 +298,21 @@ func (q *Queue) worker(id int) {
 			if !ok {
 				return
 			}
-			q.processOne(job, id)
+			q.processOneSafe(job, id)
 		}
 	}
+}
+
+// processOneSafe isolates each job: a panic in a post-action (toast, tray menu,
+// browser, clipboard) must never take down the resident daemon.
+func (q *Queue) processOneSafe(job fileJob, workerID int) {
+	defer func() {
+		if r := recover(); r != nil {
+			q.logger.Error("processor: recovered panic", "worker", workerID, "path", job.path,
+				"panic", r, "stack", string(debug.Stack()))
+		}
+	}()
+	q.processOne(job, workerID)
 }
 
 func (q *Queue) processOne(job fileJob, workerID int) {
@@ -371,11 +384,22 @@ func (q *Queue) processOne(job fileJob, workerID int) {
 	}
 
 	// Post-action: open in browser with ?authuser=<email>.
-	if result.WebViewLink != "" && q.post.OpenInBrowser != nil {
-		targetURL := browser.BuildDriveURL(result.WebViewLink, accountEmail)
+	link := result.WebViewLink
+	if link == "" && result.DriveFileID != "" {
+		link = "https://drive.google.com/open?id=" + result.DriveFileID
+		q.logger.Warn("processor: empty webViewLink, using generic Drive link", "driveID", result.DriveFileID)
+	}
+	if link != "" && q.post.OpenInBrowser != nil {
+		targetURL := browser.BuildDriveURL(link, accountEmail)
+		q.logger.Info("processor: opening file in browser", "url", targetURL, "email", accountEmail)
 		if err := q.post.OpenInBrowser(targetURL, accountEmail); err != nil {
-			q.logger.Error("processor: open browser failed", "error", err)
+			q.logger.Error("processor: open browser failed, retrying with system default", "url", targetURL, "error", err)
+			if fallbackErr := browser.Open(targetURL, "", ""); fallbackErr != nil {
+				q.logger.Error("processor: system default browser also failed", "url", targetURL, "error", fallbackErr)
+			}
 		}
+	} else if link == "" {
+		q.logger.Error("processor: file uploaded but no link was returned", "path", filePath)
 	}
 
 	cfg := q.snapshotConfig()

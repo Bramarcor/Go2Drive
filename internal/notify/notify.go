@@ -1,50 +1,56 @@
 //go:build windows
 
 // Package notify sends interactive Windows 10/11 toast notifications through
-// go-toast v2 using the Go2Drive.App AUMID.
+// the official Wails v3 notifications service (which wraps go-toast v2) using
+// the Go2Drive.App AUMID.
 package notify
 
 import (
-	"encoding/base64"
+	"context"
 	"fmt"
 	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
+	"sync/atomic"
+	"time"
 
-	toast "git.sr.ht/~jackmordaunt/go-toast/v2"
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/services/notifications"
 
 	"go2drive/internal/win32"
 )
 
 // AUMID is the AppUserModelID registered for Go2Drive toasts (SPEC.md §7).
+// The Wails application Name is set to the same value in main.go.
 const AUMID = win32.AppAUMID
 
 const (
+	categorySuccess = "go2drive.success"
+	categoryError   = "go2drive.error"
+
 	actionCopy  = "copy"
 	actionRetry = "retry"
-	actionOpen  = "open"
-
-	payloadPrefix = "g2d"
 )
 
-// Notifier owns the toast activation callback and dispatches notification
-// button presses back to Go2Drive.
+// Notifier is a thin adapter over the Wails notifications service that adds
+// Go2Drive's AUMID, categories and action routing.
 type Notifier struct {
-	logger   *slog.Logger
-	iconPath string
+	logger *slog.Logger
+	svc    *notifications.NotificationService
 
 	mu       sync.Mutex
 	copyLink func(link string) error
 	openLink func(link string) error
 	retry    func(path string) error
+
+	categoriesOnce sync.Once
+	seq            atomic.Uint64
 }
 
-// New registers the AUMID, installs the app icon, wires the activation callback
-// and returns a ready-to-use Notifier.
+// New installs the app icon and registers the AUMID. The Wails notifications
+// service is attached later with Attach once the application exists.
 func New(dataDir string, icon []byte, logger *slog.Logger) (*Notifier, error) {
 	if logger == nil {
 		logger = slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -56,27 +62,20 @@ func New(dataDir string, icon []byte, logger *slog.Logger) (*Notifier, error) {
 			return nil, fmt.Errorf("write app icon: %w", err)
 		}
 	}
-
-	n := &Notifier{logger: logger, iconPath: iconPath}
-
 	if err := win32.RegisterAUMID(iconPath); err != nil {
 		logger.Warn("failed to register AUMID", "error", err)
 	}
 
-	exePath, err := os.Executable()
-	if err != nil {
-		logger.Warn("failed to resolve executable path for toast registration", "error", err)
-	}
-	if err := toast.SetAppData(toast.AppData{
-		AppID:         AUMID,
-		ActivationExe: exePath,
-		IconPath:      iconPath,
-	}); err != nil {
-		return n, fmt.Errorf("register toast app data: %w", err)
-	}
+	return &Notifier{logger: logger}, nil
+}
 
-	toast.SetActivationCallback(n.handleActivation)
-	return n, nil
+// Attach wires the Wails notifications service and its response callback.
+func (n *Notifier) Attach(svc *notifications.NotificationService) {
+	if n == nil || svc == nil {
+		return
+	}
+	n.svc = svc
+	svc.OnNotificationResponse(n.onResponse)
 }
 
 // SetCopyLinkHandler registers the callback invoked by the "Copiar enlace" button.
@@ -112,84 +111,108 @@ func (n *Notifier) SetRetryHandler(fn func(path string) error) {
 
 // Progress shows the "Subiendo archivo..." toast.
 func (n *Notifier) Progress(fileName string) error {
-	return n.push(toast.Notification{
-		AppID: AUMID,
+	if n == nil || n.svc == nil {
+		return nil
+	}
+	return n.send(notifications.NotificationOptions{
+		ID:    n.nextID("progress"),
 		Title: "Subiendo archivo...",
 		Body:  fileName,
-		Audio: toast.Default,
 	})
 }
 
 // Success shows the "Listo: archivo" toast with a "Copiar enlace" action.
 func (n *Notifier) Success(fileName, webViewLink string) error {
-	nft := toast.Notification{
-		AppID: AUMID,
+	if n == nil || n.svc == nil {
+		return nil
+	}
+	n.ensureCategories()
+
+	opts := notifications.NotificationOptions{
+		ID:    n.nextID("success"),
 		Title: "Listo: " + fileName,
 		Body:  "Se abrió en Google Drive",
-		Audio: toast.Default,
+		Data:  map[string]interface{}{},
 	}
 	if webViewLink != "" {
-		nft.ActivationArguments = encodePayload(actionOpen, webViewLink)
-		nft.Actions = []toast.Action{{
-			Type:      toast.Foreground,
-			Content:   "Copiar enlace",
-			Arguments: encodePayload(actionCopy, webViewLink),
-		}}
+		opts.CategoryID = categorySuccess
+		opts.Data["link"] = webViewLink
+		return n.sendWithActions(opts)
 	}
-	return n.push(nft)
+	return n.send(opts)
 }
 
 // Failure shows an error toast. When retryable and filePath are set, a
 // "Reintentar" button is attached that re-enqueues the file.
 func (n *Notifier) Failure(title, message, filePath string, retryable bool) error {
-	nft := toast.Notification{
-		AppID: AUMID,
-		Title: title,
-		Body:  message,
-		Audio: toast.Default,
-	}
-	if retryable && filePath != "" {
-		nft.Actions = []toast.Action{{
-			Type:      toast.Foreground,
-			Content:   "Reintentar",
-			Arguments: encodePayload(actionRetry, filePath),
-		}}
-	}
-	return n.push(nft)
-}
-
-// push redirects the toast to the Wails main thread. go-toast registers its
-// COM activation class factory on the calling thread, and the callback needs a
-// thread with a Windows message pump; the application main loop provides both.
-func (n *Notifier) push(nft toast.Notification) error {
-	if n == nil {
+	if n == nil || n.svc == nil {
 		return nil
 	}
-	// A file can arrive through the named pipe in the tiny window before
-	// app.Run() initialises the main loop. Skipping the toast is harmless;
-	// panicking on a worker goroutine would take the daemon down.
-	defer func() {
-		if r := recover(); r != nil {
-			n.logger.Warn("toast skipped because the UI loop is not ready", "error", r)
+	n.ensureCategories()
+
+	opts := notifications.NotificationOptions{
+		ID:    n.nextID("error"),
+		Title: title,
+		Body:  message,
+		Data:  map[string]interface{}{},
+	}
+	if retryable && filePath != "" {
+		opts.CategoryID = categoryError
+		opts.Data["path"] = filePath
+		return n.sendWithActions(opts)
+	}
+	return n.send(opts)
+}
+
+func (n *Notifier) send(opts notifications.NotificationOptions) error {
+	return n.sendWithRetry(opts.Title, func() error { return n.svc.SendNotification(opts) })
+}
+
+func (n *Notifier) sendWithActions(opts notifications.NotificationOptions) error {
+	return n.sendWithRetry(opts.Title, func() error { return n.svc.SendNotificationWithActions(opts) })
+}
+
+// sendWithRetry works around go-toast's one-shot COM initialisation: the first
+// toast in a process can fail with "cannot change thread mode after it is set"
+// and the next call skips RoInitialize and succeeds. Retrying on the calling
+// (worker) goroutine keeps that failure off the UI thread.
+func (n *Notifier) sendWithRetry(title string, send func() error) error {
+	var err error
+	for attempt := 0; attempt < 2; attempt++ {
+		if err = send(); err == nil {
+			return nil
 		}
-	}()
-	application.InvokeAsync(func() {
-		if err := nft.Push(); err != nil {
-			n.logger.Warn("toast notification failed", "title", nft.Title, "error", err)
+		time.Sleep(150 * time.Millisecond)
+	}
+	n.logger.Warn("toast notification failed", "title", title, "error", err)
+	return err
+}
+
+// ensureCategories registers the action categories lazily: the notifications
+// service only knows its AUMID once its ServiceStartup has run.
+func (n *Notifier) ensureCategories() {
+	if n == nil || n.svc == nil {
+		return
+	}
+	n.categoriesOnce.Do(func() {
+		if err := n.svc.RegisterNotificationCategory(notifications.NotificationCategory{
+			ID:      categorySuccess,
+			Actions: []notifications.NotificationAction{{ID: actionCopy, Title: "Copiar enlace"}},
+		}); err != nil {
+			n.logger.Warn("failed to register success notification category", "error", err)
+		}
+		if err := n.svc.RegisterNotificationCategory(notifications.NotificationCategory{
+			ID:      categoryError,
+			Actions: []notifications.NotificationAction{{ID: actionRetry, Title: "Reintentar"}},
+		}); err != nil {
+			n.logger.Warn("failed to register error notification category", "error", err)
 		}
 	})
-	return nil
 }
 
-func (n *Notifier) handleActivation(args string, _ []toast.UserData) {
-	// Run handlers off the COM activation thread: retry re-enqueues a file and
-	// must never block the Windows message pump.
-	go n.dispatch(args)
-}
-
-func (n *Notifier) dispatch(args string) {
-	action, payload, ok := decodePayload(args)
-	if !ok {
+func (n *Notifier) onResponse(result notifications.NotificationResult) {
+	if result.Error != nil {
+		n.logger.Warn("notification response error", "error", result.Error)
 		return
 	}
 
@@ -199,43 +222,69 @@ func (n *Notifier) dispatch(args string) {
 	retry := n.retry
 	n.mu.Unlock()
 
-	switch action {
+	response := result.Response
+	data := response.UserInfo
+
+	switch response.ActionIdentifier {
 	case actionCopy:
-		if copyLink == nil {
+		link, _ := data["link"].(string)
+		if link == "" || copyLink == nil {
 			return
 		}
-		if err := copyLink(payload); err != nil {
+		if err := copyLink(link); err != nil {
 			n.logger.Error("toast copy link failed", "error", err)
 		}
-	case actionOpen:
-		if openLink == nil {
+	case actionRetry:
+		path, _ := data["path"].(string)
+		if path == "" || retry == nil {
 			return
 		}
-		if err := openLink(payload); err != nil {
+		if err := retry(path); err != nil {
+			n.logger.Error("toast retry failed", "path", path, "error", err)
+		}
+	case notifications.DefaultActionIdentifier:
+		link, _ := data["link"].(string)
+		if link == "" || openLink == nil {
+			return
+		}
+		if err := openLink(link); err != nil {
 			n.logger.Error("toast open link failed", "error", err)
 		}
-	case actionRetry:
-		if retry == nil {
-			return
-		}
-		if err := retry(payload); err != nil {
-			n.logger.Error("toast retry failed", "path", payload, "error", err)
-		}
 	}
 }
 
-func encodePayload(action, value string) string {
-	return fmt.Sprintf("%s|%s|%s", payloadPrefix, action, base64.RawURLEncoding.EncodeToString([]byte(value)))
+func (n *Notifier) nextID(kind string) string {
+	return fmt.Sprintf("go2drive-%s-%d", kind, n.seq.Add(1))
 }
 
-func decodePayload(args string) (action, value string, ok bool) {
-	parts := strings.SplitN(args, "|", 3)
-	if len(parts) != 3 || parts[0] != payloadPrefix {
-		return "", "", false
-	}
-	decoded, err := base64.RawURLEncoding.DecodeString(parts[2])
-	if err != nil {
-		return "", "", false
-	}
-	return parts[1], string(decoded), true
+// Service is a binding-free wrapper around the Wails notifications service.
+// Registering the raw *notifications.NotificationService would expose its whole
+// API to the frontend; this adapter only forwards the service lifecycle.
+type Service struct {
+	inner  *notifications.NotificationService
+	logger *slog.Logger
 }
+
+// NewWailsService wraps the Wails notifications implementation.
+func NewWailsService(inner *notifications.NotificationService, logger *slog.Logger) *Service {
+	if logger == nil {
+		logger = slog.New(slog.NewTextHandler(io.Discard, nil))
+	}
+	return &Service{inner: inner, logger: logger}
+}
+
+//wails:ignore
+func (s *Service) ServiceName() string { return "Go2DriveNotifications" }
+
+//wails:ignore
+func (s *Service) ServiceStartup(ctx context.Context, options application.ServiceOptions) error {
+	// Toast setup is non-essential: a COM/registry hiccup must not prevent the
+	// resident daemon from starting.
+	if err := s.inner.ServiceStartup(ctx, options); err != nil {
+		s.logger.Warn("notifications service startup failed; toasts disabled", "error", err)
+	}
+	return nil
+}
+
+//wails:ignore
+func (s *Service) ServiceShutdown() error { return s.inner.ServiceShutdown() }

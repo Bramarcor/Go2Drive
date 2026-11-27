@@ -454,12 +454,37 @@ func (c *Client) doCreateFile(ctx context.Context, srv *drive.Service, filePath,
 		return nil, fmt.Errorf("upload file %q: %w", fileName, err)
 	}
 
-	c.logger.Info("file uploaded to Drive", "file", fileName, "driveID", result.Id, "converted", convert)
+	if result.WebViewLink == "" {
+		result.WebViewLink = c.webViewLinkFor(ctx, srv, result.Id)
+	}
+
+	c.logger.Info("file uploaded to Drive", "file", fileName, "driveID", result.Id, "converted", convert, "webViewLink", result.WebViewLink)
 	return &UploadResult{
 		DriveFileID: result.Id,
 		WebViewLink: result.WebViewLink,
 		Converted:   convert,
 	}, nil
+}
+
+// webViewLinkFor resolves a webViewLink that the create/update response omitted.
+// Some Drive responses (notably the first upload of certain files) do not include
+// webViewLink even when requested, which previously left the file "uploaded but
+// never opened". If the extra lookup fails we fall back to the generic open URL.
+func (c *Client) webViewLinkFor(ctx context.Context, srv *drive.Service, fileID string) string {
+	if fileID == "" {
+		return ""
+	}
+	fetched, err := srv.Files.Get(fileID).Fields("webViewLink").Context(ctx).Do()
+	if err == nil && fetched.WebViewLink != "" {
+		c.logger.Info("resolved missing webViewLink", "fileID", fileID)
+		return fetched.WebViewLink
+	}
+	if err != nil {
+		c.logger.Warn("could not fetch webViewLink, using generic link", "fileID", fileID, "error", err)
+	} else {
+		c.logger.Warn("Drive returned an empty webViewLink, using generic link", "fileID", fileID)
+	}
+	return "https://drive.google.com/open?id=" + fileID
 }
 
 // updateFile overwrites an existing Drive file via files.Update.
@@ -500,7 +525,11 @@ func (c *Client) doUpdateFile(ctx context.Context, srv *drive.Service, filePath,
 		return nil, fmt.Errorf("update file %q: %w", fileName, err)
 	}
 
-	c.logger.Info("file updated in Drive", "file", fileName, "driveID", result.Id, "converted", convert)
+	if result.WebViewLink == "" {
+		result.WebViewLink = c.webViewLinkFor(ctx, srv, result.Id)
+	}
+
+	c.logger.Info("file updated in Drive", "file", fileName, "driveID", result.Id, "converted", convert, "webViewLink", result.WebViewLink)
 	return &UploadResult{
 		DriveFileID: result.Id,
 		WebViewLink: result.WebViewLink,

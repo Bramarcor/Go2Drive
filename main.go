@@ -8,8 +8,11 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"path/filepath"
+	"runtime/debug"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/services/notifications"
 
 	"go2drive/internal/auth"
 	"go2drive/internal/browser"
@@ -59,6 +62,16 @@ func main() {
 		os.Exit(1)
 	}
 
+	// Capture runtime/goroutine crashes that would otherwise be invisible under
+	// -H windowsgui (no console attached).
+	if crashFile, crashErr := os.OpenFile(filepath.Join(dataDir, "crash.log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600); crashErr == nil {
+		if setErr := debug.SetCrashOutput(crashFile, debug.CrashOptions{}); setErr == nil {
+			defer func() { _ = crashFile.Close() }()
+		} else {
+			_ = crashFile.Close()
+		}
+	}
+
 	logger, logCloser, err := config.NewLogger(config.LogPath(dataDir))
 	if err != nil {
 		logger = slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -67,6 +80,13 @@ func main() {
 			_ = logCloser.Close()
 		}()
 	}
+
+	defer func() {
+		if r := recover(); r != nil {
+			logger.Error("fatal panic in main", "panic", r, "stack", string(debug.Stack()))
+			os.Exit(1)
+		}
+	}()
 
 	cfg, err := config.Load(config.ConfigPath(dataDir))
 	if err != nil {
@@ -105,12 +125,16 @@ func main() {
 	// The UI service is declared up-front so Wails can bind it, then wired with
 	// its runtime dependencies below (queue, tray, app).
 	uiSvc := ui.NewService(ui.Deps{})
+	wailsNotify := notifications.New()
+	notifySvc := notify.NewWailsService(wailsNotify, logger)
 
 	var pipeServer *ipc.Server
 	var procQueue *processor.Queue
 
 	app := application.New(application.Options{
-		Name:        "Go2Drive",
+		// Name doubles as the AppUserModelID used by the Wails notifications
+		// service. DisplayName stays "Go2Drive" via win32.RegisterAUMID.
+		Name:        notify.AUMID,
 		Description: "Intercepta documentos locales y los abre en Google Drive",
 		Logger:      logger,
 		LogLevel:    slog.LevelWarn,
@@ -120,7 +144,15 @@ func main() {
 		Windows: application.WindowsOptions{
 			DisableQuitOnLastWindowClosed: true,
 		},
+		// Never let a panic inside Wails' event/tray machinery kill the daemon.
+		PanicHandler: func(details *application.PanicDetails) {
+			logger.Error("wails recovered a panic",
+				"error", details.Error,
+				"stack", details.StackTrace,
+			)
+		},
 		Services: []application.Service{
+			application.NewService(notifySvc),
 			application.NewService(uiSvc),
 		},
 	})
@@ -144,12 +176,21 @@ func main() {
 			_ = logCloser.Close()
 		}
 	}
+	// Registered before cleanup so it runs while the log file is still open.
+	app.OnShutdown(func() {
+		// Log the shutdown path so a spontaneous exit leaves a trace instead of
+		// silently dropping the tray icon.
+		logger.Info("application shutting down", "stack", string(debug.Stack()))
+	})
 	app.OnShutdown(cleanup)
 
 	// Interactive Windows toast notifications (AUMID Go2Drive.App).
 	notifier, notifyErr := notify.New(dataDir, trayIcon, logger)
 	if notifyErr != nil {
 		logger.Warn("toast notifications unavailable", "error", notifyErr)
+	}
+	if notifier != nil {
+		notifier.Attach(wailsNotify)
 	}
 
 	trayMgr := tray.NewManager(app, trayIcon, logger, func() {
@@ -287,4 +328,5 @@ func main() {
 		logger.Error("application run failed", "error", err)
 		os.Exit(1)
 	}
+	logger.Info("application run loop exited")
 }

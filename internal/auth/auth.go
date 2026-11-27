@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"log/slog"
 	"net"
@@ -349,7 +350,10 @@ func (m *Manager) StartLoginFlow(ctx context.Context, openBrowser func(url strin
 	mux := http.NewServeMux()
 	mux.HandleFunc("/callback", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("state") != state {
-			http.Error(w, "invalid oauth state", http.StatusBadRequest)
+			writeCallbackPage(w, http.StatusBadRequest,
+				"Enlace no válido",
+				"El enlace de autorización no coincide con esta sesión. Volvé a Go2Drive e intentá vincular la cuenta de nuevo.",
+				false)
 			select {
 			case errCh <- errors.New("oauth callback error: state mismatch"):
 			default:
@@ -362,19 +366,20 @@ func (m *Manager) StartLoginFlow(ctx context.Context, openBrowser func(url strin
 			if errMsg == "" {
 				errMsg = "no authorization code received"
 			}
-			http.Error(w, errMsg, http.StatusBadRequest)
+			writeCallbackPage(w, http.StatusBadRequest,
+				"No se pudo vincular la cuenta",
+				"Google rechazó la autorización o cancelaste el proceso. Podés cerrar esta pestaña y volver a intentarlo desde Go2Drive.",
+				false)
 			select {
 			case errCh <- fmt.Errorf("oauth callback error: %s", errMsg):
 			default:
 			}
 			return
 		}
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_, _ = fmt.Fprint(w, `<!DOCTYPE html><html><body>
-<h2>✅ Go2Drive vinculado correctamente</h2>
-<p>Podés cerrar esta pestaña.</p>
-<script>window.close();</script>
-</body></html>`)
+		writeCallbackPage(w, http.StatusOK,
+			"Go2Drive vinculado correctamente",
+			"Tu cuenta de Google ya está conectada. Podés cerrar esta pestaña y volver a tus documentos.",
+			true)
 		select {
 		case codeCh <- code:
 		default:
@@ -446,6 +451,97 @@ func (m *Manager) StartLoginFlow(ctx context.Context, openBrowser func(url strin
 		cb()
 	}
 	return nil
+}
+
+// writeCallbackPage renders the loopback OAuth result with the same visual
+// language as the desktop settings window.
+func writeCallbackPage(w http.ResponseWriter, status int, title, message string, success bool) {
+	badgeClass := "badge--error"
+	badgeIcon := "!"
+	if success {
+		badgeClass = "badge--ok"
+		badgeIcon = "✓"
+	}
+
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(status)
+	page := `<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>{{TITLE}} · Go2Drive</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #eef2f8; --card: #ffffff; --text: #0f172a; --muted: #64748b;
+    --border: #dbe3ef; --accent: #2563eb; --ok: #16a34a; --ok-soft: #dcfce7;
+    --bad: #dc2626; --bad-soft: #fee2e2;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0b1220; --card: #131c2e; --text: #e6ebf5; --muted: #94a3b8;
+      --border: #27334d; --accent: #60a5fa; --ok: #4ade80;
+      --ok-soft: rgba(74,222,128,.14); --bad: #f87171; --bad-soft: rgba(248,113,113,.14);
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px;
+    background: radial-gradient(circle at 50% 0%, rgba(37, 99, 235, .16), transparent 60%), var(--bg);
+    color: var(--text); font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+  .card {
+    width: min(440px, 100%); padding: 38px 34px 28px; text-align: center;
+    background: var(--card); border: 1px solid var(--border); border-radius: 22px;
+    box-shadow: 0 24px 60px rgba(15, 23, 42, .16);
+    animation: rise .28s ease both;
+  }
+  @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  .logo {
+    width: 58px; height: 58px; margin: 0 auto 18px; border-radius: 17px;
+    display: grid; place-items: center; font-weight: 700; letter-spacing: -.02em;
+    color: #fff; background: linear-gradient(135deg, #3b82f6, #1d4ed8);
+    box-shadow: 0 10px 24px rgba(37, 99, 235, .38);
+  }
+  .badge {
+    width: 54px; height: 54px; margin: 0 auto 16px; border-radius: 50%;
+    display: grid; place-items: center; font-size: 26px; font-weight: 700;
+  }
+  .badge--ok { color: var(--ok); background: var(--ok-soft); }
+  .badge--error { color: var(--bad); background: var(--bad-soft); }
+  h1 { margin: 0 0 10px; font-size: 21px; letter-spacing: -.02em; }
+  p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.6; }
+  button {
+    margin-top: 24px; width: 100%; padding: 11px 18px; border: 0; border-radius: 12px;
+    font: inherit; font-weight: 600; cursor: pointer; color: #fff; background: var(--accent);
+    transition: filter .15s ease, transform .05s ease;
+  }
+  button:hover { filter: brightness(1.06); }
+  button:active { transform: translateY(1px); }
+  .footer { margin-top: 20px; font-size: 11.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+</style>
+</head>
+<body>
+  <main class="card">
+    <div class="logo">G2</div>
+    <div class="badge {{BADGE_CLASS}}" aria-hidden="true">{{BADGE_ICON}}</div>
+    <h1>{{TITLE}}</h1>
+    <p>{{MESSAGE}}</p>
+    <button type="button" onclick="window.close()">Cerrar esta pestaña</button>
+    <div class="footer">Go2Drive</div>
+  </main>
+</body>
+</html>`
+
+	page = strings.NewReplacer(
+		"{{TITLE}}", html.EscapeString(title),
+		"{{MESSAGE}}", html.EscapeString(message),
+		"{{BADGE_CLASS}}", badgeClass,
+		"{{BADGE_ICON}}", badgeIcon,
+	).Replace(page)
+	_, _ = fmt.Fprint(w, page)
 }
 
 func sanitizeAuthURL(rawURL, clientSecret string) string {
