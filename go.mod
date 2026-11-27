@@ -3,6 +3,7 @@ module go2drive
 go 1.26.0
 
 require (
+	git.sr.ht/~jackmordaunt/go-toast/v2 v2.0.3
 	github.com/Microsoft/go-winio v0.6.4
 	github.com/wailsapp/wails/v3 v3.1.0
 	golang.org/x/oauth2 v0.38.0

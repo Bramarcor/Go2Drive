@@ -26,6 +26,11 @@ func TestParseArgs(t *testing.T) {
 			want: Action{Mode: ModeUninstall},
 		},
 		{
+			name: "COM embedding flag starts daemon",
+			args: []string{"-Embedding"},
+			want: Action{Mode: ModeDaemon, Minimized: false},
+		},
+		{
 			name: "file path triggers file mode",
 			args: []string{`C:\Users\test\archivo.docx`},
 			want: Action{Mode: ModeFile, FilePath: `C:\Users\test\archivo.docx`},

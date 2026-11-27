@@ -1,0 +1,353 @@
+//go:build windows
+
+// Package ui exposes Go2Drive's configuration and maintenance operations to the
+// Wails v3 frontend.
+package ui
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"os"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
+
+	"go2drive/internal/auth"
+	"go2drive/internal/browser"
+	"go2drive/internal/config"
+	"go2drive/internal/db"
+	"go2drive/internal/processor"
+	"go2drive/internal/tray"
+	"go2drive/internal/win32"
+)
+
+// AuthStatus is the data shown on the "Cuenta" tab.
+type AuthStatus struct {
+	Connected    bool   `json:"connected"`
+	AccountEmail string `json:"accountEmail"`
+	Paused       bool   `json:"paused"`
+	DataDir      string `json:"dataDir"`
+}
+
+// Deps bundles the dependencies required by Service.
+type Deps struct {
+	App             *application.App
+	Auth            *auth.Manager
+	Store           *db.Store
+	Tray            *tray.Manager
+	Queue           *processor.Queue
+	Config          *config.Config
+	ConfigPath      string
+	DataDir         string
+	Logger          *slog.Logger
+	OpenAuthBrowser func(url string) error
+}
+
+// Service is registered with application.NewService(...) and bound to the UI.
+type Service struct {
+	app             *application.App
+	authMgr         *auth.Manager
+	store           *db.Store
+	tray            *tray.Manager
+	queue           *processor.Queue
+	cfg             *config.Config
+	cfgPath         string
+	dataDir         string
+	logger          *slog.Logger
+	openAuthBrowser func(string) error
+
+	cfgMu sync.RWMutex
+}
+
+// NewService builds a UI service from its dependencies. When the Wails app or
+// the processing queue do not exist yet, construct with an empty Deps and call
+// Configure before app.Run.
+func NewService(deps Deps) *Service {
+	s := &Service{}
+	s.Configure(deps)
+	return s
+}
+
+// Configure attaches the runtime dependencies. It is called after
+// application.New so the service can be declared in application.Options.
+//
+//wails:ignore
+func (s *Service) Configure(deps Deps) {
+	logger := deps.Logger
+	if logger == nil {
+		logger = slog.New(slog.NewTextHandler(io.Discard, nil))
+	}
+	cfg := deps.Config
+	if cfg == nil {
+		cfg = config.DefaultConfig()
+	}
+	s.app = deps.App
+	s.authMgr = deps.Auth
+	s.store = deps.Store
+	s.tray = deps.Tray
+	s.queue = deps.Queue
+	s.cfgMu.Lock()
+	s.cfg = cfg
+	s.cfgMu.Unlock()
+	s.cfgPath = deps.ConfigPath
+	s.dataDir = deps.DataDir
+	s.logger = logger
+	s.openAuthBrowser = deps.OpenAuthBrowser
+}
+
+// ServiceName implements application.ServiceName.
+func (s *Service) ServiceName() string {
+	return "Go2DriveUI"
+}
+
+// GetConfig returns a copy of the current configuration.
+func (s *Service) GetConfig() config.Config {
+	s.cfgMu.RLock()
+	defer s.cfgMu.RUnlock()
+	cfg := *s.cfg
+	cfg.EnabledExtensions = append([]string(nil), s.cfg.EnabledExtensions...)
+	return cfg
+}
+
+// SaveConfig validates and atomically persists the configuration, then applies
+// Windows integration flags and notifies the rest of the daemon.
+func (s *Service) SaveConfig(in config.Config) error {
+	normalized := normalizeConfig(in)
+
+	s.cfgMu.RLock()
+	old := *s.cfg
+	s.cfgMu.RUnlock()
+
+	if old.RootFolderName != normalized.RootFolderName {
+		// The Drive folder id belongs to the previous name; resolve it again.
+		normalized.RootFolderID = ""
+	}
+
+	if err := config.Save(s.cfgPath, &normalized); err != nil {
+		return err
+	}
+
+	s.cfgMu.Lock()
+	s.cfg = &normalized
+	s.cfgMu.Unlock()
+
+	if s.queue != nil {
+		s.queue.UpdateConfig(&normalized)
+	}
+	if s.authMgr != nil {
+		s.authMgr.UpdateCredentials(normalized.CustomClientID, normalized.CustomClientSecret)
+	}
+
+	if err := ApplyWindowsIntegration(normalized); err != nil {
+		s.logger.Warn("Windows integration partially failed", "error", err)
+	}
+	s.emit("config:updated", normalized)
+	return nil
+}
+
+// ApplyWindowsIntegration syncs the HKCU integration entries with cfg.
+func ApplyWindowsIntegration(cfg config.Config) error {
+	exePath, err := os.Executable()
+	if err != nil {
+		return fmt.Errorf("resolve executable path: %w", err)
+	}
+	var errs []error
+	if err := win32.SetStartWithWindows(exePath, cfg.StartWithWindows); err != nil {
+		errs = append(errs, err)
+	}
+	if err := win32.SetContextMenu(exePath, cfg.ContextMenuEnabled, cfg.EnabledExtensions); err != nil {
+		errs = append(errs, err)
+	}
+	if err := win32.SetSendToShortcut(exePath, cfg.SendToShortcutEnabled); err != nil {
+		errs = append(errs, err)
+	}
+	if err := win32.RegisterDefaultApp(exePath, cfg.EnabledExtensions); err != nil {
+		errs = append(errs, err)
+	}
+	return errors.Join(errs...)
+}
+
+// GetAuthStatus reports the current account and interception state.
+func (s *Service) GetAuthStatus() AuthStatus {
+	status := AuthStatus{DataDir: s.dataDir}
+	if s.authMgr != nil {
+		status.Connected = s.authMgr.IsLoggedIn()
+		status.AccountEmail = s.authMgr.AccountEmail()
+	}
+	if s.tray != nil {
+		status.Paused = s.tray.IsPaused()
+	}
+	return status
+}
+
+// BeginLogin starts the OAuth loopback flow. When an account is already linked
+// it is revoked first so the user can choose a different Google account.
+func (s *Service) BeginLogin() error {
+	if s.authMgr == nil {
+		return errors.New("authentication is not available")
+	}
+	if s.authMgr.IsLoggedIn() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if err := s.authMgr.Logout(ctx); err != nil {
+			s.logger.Warn("failed to revoke previous token before re-linking", "error", err)
+		}
+		s.emit("auth:changed", map[string]any{"logged_in": false, "account_email": ""})
+	}
+	s.authMgr.TriggerLoginAsync(s.openAuthBrowser)
+	return nil
+}
+
+// Logout revokes the OAuth token and removes token.json.
+func (s *Service) Logout() error {
+	if s.authMgr == nil {
+		return errors.New("authentication is not available")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := s.authMgr.Logout(ctx); err != nil {
+		return err
+	}
+	s.emit("auth:changed", map[string]any{"logged_in": false, "account_email": ""})
+	return nil
+}
+
+// ListBrowsers detects Chromium browsers and their profiles.
+func (s *Service) ListBrowsers() []browser.DetectedBrowser {
+	return browser.DetectBrowsers()
+}
+
+// ClearHistory deletes every row from history.db and refreshes the tray submenu.
+func (s *Service) ClearHistory() error {
+	if s.store == nil {
+		return errors.New("history is not available")
+	}
+	if err := s.store.DeleteAll(); err != nil {
+		return err
+	}
+	if s.tray != nil {
+		s.tray.UpdateRecentFiles(nil)
+	}
+	s.emit("history:updated", nil)
+	return nil
+}
+
+// OpenDataDir opens %LOCALAPPDATA%\Go2Drive in Windows Explorer.
+func (s *Service) OpenDataDir() error {
+	return win32.OpenFolder(s.dataDir)
+}
+
+// OpenDefaultAppsSettings opens the Windows "Default apps" settings page.
+func (s *Service) OpenDefaultAppsSettings() error {
+	return win32.OpenDefaultAppsSettings()
+}
+
+// SetPaused pauses or resumes file interception from the settings window.
+func (s *Service) SetPaused(paused bool) error {
+	if s.tray == nil {
+		return errors.New("system tray is not available")
+	}
+	s.tray.SetPaused(paused)
+	s.emit("interception:changed", map[string]any{"paused": paused})
+	return nil
+}
+
+// OpenURL opens a Drive link using the configured browser/profile.
+func (s *Service) OpenURL(url string) error {
+	cfg := s.GetConfig()
+	return browser.Open(url, cfg.BrowserBinaryPath, cfg.BrowserProfileDir)
+}
+
+func (s *Service) emit(name string, data any) {
+	if s.app == nil {
+		return
+	}
+	s.app.Event.Emit(name, data)
+}
+
+var allowedExtensions = map[string]bool{
+	".docx": true,
+	".doc":  true,
+	".xlsx": true,
+	".xls":  true,
+	".pptx": true,
+	".ppt":  true,
+	".csv":  true,
+	".ods":  true,
+	".odt":  true,
+	".odp":  true,
+	".rtf":  true,
+}
+
+func normalizeConfig(in config.Config) config.Config {
+	out := in
+
+	out.RootFolderName = strings.TrimSpace(out.RootFolderName)
+	if out.RootFolderName == "" {
+		out.RootFolderName = config.DefaultConfig().RootFolderName
+	}
+
+	switch out.DateSubfolderMode {
+	case "daily", "weekly", "monthly":
+	default:
+		out.DateSubfolderMode = "monthly"
+	}
+
+	seen := make(map[string]bool, len(out.EnabledExtensions))
+	exts := make([]string, 0, len(out.EnabledExtensions))
+	for _, ext := range out.EnabledExtensions {
+		ext = strings.ToLower(strings.TrimSpace(ext))
+		if ext == "" {
+			continue
+		}
+		if !strings.HasPrefix(ext, ".") {
+			ext = "." + ext
+		}
+		if !allowedExtensions[ext] || seen[ext] {
+			continue
+		}
+		seen[ext] = true
+		exts = append(exts, ext)
+	}
+	out.EnabledExtensions = exts
+
+	out.BrowserBinaryPath = strings.TrimSpace(out.BrowserBinaryPath)
+	out.BrowserProfileDir = strings.TrimSpace(out.BrowserProfileDir)
+	out.CustomClientID = strings.TrimSpace(out.CustomClientID)
+	out.CustomClientSecret = strings.TrimSpace(out.CustomClientSecret)
+	return out
+}
+
+// RecentHistory is a lightweight view of a history row for the frontend.
+type RecentHistory struct {
+	FileName     string `json:"fileName"`
+	AccountEmail string `json:"accountEmail"`
+	WebViewLink  string `json:"webViewLink"`
+	UploadedAt   string `json:"uploadedAt"`
+}
+
+// GetRecentFiles returns the last five uploaded files.
+func (s *Service) GetRecentFiles() ([]RecentHistory, error) {
+	if s.store == nil {
+		return nil, errors.New("history is not available")
+	}
+	rows, err := s.store.RecentFiles(5)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]RecentHistory, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, RecentHistory{
+			FileName:     row.FileName,
+			AccountEmail: row.AccountEmail,
+			WebViewLink:  row.WebViewLink,
+			UploadedAt:   row.UploadedAt.Format(time.RFC3339),
+		})
+	}
+	return out, nil
+}

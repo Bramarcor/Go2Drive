@@ -43,6 +43,10 @@ func ParseArgs(args []string) Action {
 			return Action{
 				Mode: ModeUninstall,
 			}
+		case "-Embedding", "/Embedding":
+			// COM activation launched by a Windows toast: never treat this as
+			// a document path.
+			continue
 		default:
 			if strings.HasPrefix(trimmed, "--") {
 				continue

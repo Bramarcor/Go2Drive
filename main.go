@@ -18,8 +18,10 @@ import (
 	"go2drive/internal/db"
 	"go2drive/internal/drive"
 	"go2drive/internal/ipc"
+	"go2drive/internal/notify"
 	"go2drive/internal/processor"
 	"go2drive/internal/tray"
+	"go2drive/internal/ui"
 	"go2drive/internal/win32"
 )
 
@@ -76,6 +78,12 @@ func main() {
 		"root_folder", cfg.RootFolderName,
 	)
 
+	// Keep HKCU integration entries (Run key, context menu, SendTo, default app)
+	// in sync with the persisted configuration.
+	if err := ui.ApplyWindowsIntegration(*cfg); err != nil {
+		logger.Warn("failed to apply Windows integration on startup", "error", err)
+	}
+
 	// Initialize SQLite history store (WAL mode).
 	store, err := db.Open(config.DBPath(dataDir))
 	if err != nil {
@@ -94,6 +102,10 @@ func main() {
 	// Initialize Drive client.
 	driveClient := drive.NewClient(authMgr, store, cfg, config.ConfigPath(dataDir), logger)
 
+	// The UI service is declared up-front so Wails can bind it, then wired with
+	// its runtime dependencies below (queue, tray, app).
+	uiSvc := ui.NewService(ui.Deps{})
+
 	var pipeServer *ipc.Server
 	var procQueue *processor.Queue
 
@@ -107,6 +119,9 @@ func main() {
 		},
 		Windows: application.WindowsOptions{
 			DisableQuitOnLastWindowClosed: true,
+		},
+		Services: []application.Service{
+			application.NewService(uiSvc),
 		},
 	})
 
@@ -131,18 +146,52 @@ func main() {
 	}
 	app.OnShutdown(cleanup)
 
+	// Interactive Windows toast notifications (AUMID Go2Drive.App).
+	notifier, notifyErr := notify.New(dataDir, trayIcon, logger)
+	if notifyErr != nil {
+		logger.Warn("toast notifications unavailable", "error", notifyErr)
+	}
+
 	trayMgr := tray.NewManager(app, trayIcon, logger, func() {
 		logger.Info("exit requested from system tray")
 	})
 
+	// configSnapshot is swapped to the UI service once it exists so browser
+	// launches always use the latest saved configuration.
+	configSnapshot := func() config.Config { return *cfg }
+
 	openAuthBrowser := func(url string) error {
-		return browser.Open(url, cfg.BrowserBinaryPath, cfg.BrowserProfileDir)
+		c := configSnapshot()
+		return browser.Open(url, c.BrowserBinaryPath, c.BrowserProfileDir)
+	}
+
+	loadRecent := func() []tray.RecentFile {
+		rows, err := store.RecentFiles(5)
+		if err != nil {
+			logger.Error("failed to load recent files", "error", err)
+			return nil
+		}
+		out := make([]tray.RecentFile, 0, len(rows))
+		for _, row := range rows {
+			out = append(out, tray.RecentFile{
+				Name: row.FileName,
+				URL:  browser.BuildDriveURL(row.WebViewLink, row.AccountEmail),
+			})
+		}
+		return out
+	}
+
+	refreshRecent := func() {
+		files := loadRecent()
+		trayMgr.UpdateRecentFiles(files)
+		app.Event.Emit("history:updated", files)
 	}
 
 	// Set up processor with post-actions.
 	postActions := processor.PostAction{
 		OpenInBrowser: func(url string, _ string) error {
-			return browser.Open(url, cfg.BrowserBinaryPath, cfg.BrowserProfileDir)
+			c := configSnapshot()
+			return browser.Open(url, c.BrowserBinaryPath, c.BrowserProfileDir)
 		},
 		CopyToClipboard: func(text string) error {
 			return win32.CopyToClipboard(text)
@@ -150,11 +199,53 @@ func main() {
 		OpenAuthBrowser: openAuthBrowser,
 		Notify: func(title, message string) {
 			logger.Info("notification", "title", title, "message", message)
-			// TODO: Hito 3 — integrate Wails v3 notifications service.
 		},
+		NotifyProgress: func(fileName string) {
+			if notifier != nil {
+				_ = notifier.Progress(fileName)
+			}
+		},
+		NotifySuccess: func(fileName, webViewLink, _ string) {
+			if notifier != nil {
+				_ = notifier.Success(fileName, webViewLink)
+			}
+		},
+		NotifyError: func(title, message, filePath string, retryable bool) {
+			if notifier != nil {
+				_ = notifier.Failure(title, message, filePath, retryable)
+			}
+		},
+		OnHistoryChanged: refreshRecent,
 	}
 
 	procQueue = processor.NewQueue(authMgr, driveClient, cfg, logger, postActions)
+
+	// Wire the UI service and tray/notifications to the live config.
+	uiSvc.Configure(ui.Deps{
+		App:             app,
+		Auth:            authMgr,
+		Store:           store,
+		Tray:            trayMgr,
+		Queue:           procQueue,
+		Config:          cfg,
+		ConfigPath:      config.ConfigPath(dataDir),
+		DataDir:         dataDir,
+		Logger:          logger,
+		OpenAuthBrowser: openAuthBrowser,
+	})
+	configSnapshot = uiSvc.GetConfig
+	trayMgr.SetOpenURLHandler(uiSvc.OpenURL)
+	trayMgr.SetOnPauseChange(func(paused bool) {
+		app.Event.Emit("interception:changed", map[string]any{"paused": paused})
+	})
+	if notifier != nil {
+		notifier.SetCopyLinkHandler(win32.CopyToClipboard)
+		notifier.SetOpenLinkHandler(uiSvc.OpenURL)
+		notifier.SetRetryHandler(func(path string) error {
+			return procQueue.AcquireAndEnqueue(path)
+		})
+	}
+	trayMgr.SetInitialRecentFiles(loadRecent())
 
 	// Drain any files queued during onboarding/re-auth once OAuth login completes.
 	authMgr.SetOnLoginSuccess(func() {

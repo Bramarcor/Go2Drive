@@ -35,8 +35,19 @@ type PostAction struct {
 	CopyToClipboard func(text string) error
 	// OpenAuthBrowser opens the system browser for OAuth consent.
 	OpenAuthBrowser func(url string) error
-	// Notify sends a toast notification.
+	// Notify sends a generic toast notification (fallback when the specific
+	// callbacks below are not configured).
 	Notify func(title, message string)
+	// NotifyProgress is invoked when a file starts uploading.
+	NotifyProgress func(fileName string)
+	// NotifySuccess is invoked after a successful upload or cache hit.
+	NotifySuccess func(fileName, webViewLink, filePath string)
+	// NotifyError is invoked when a file cannot be uploaded. retryable indicates
+	// whether the toast should offer a "Reintentar" action.
+	NotifyError func(title, message, filePath string, retryable bool)
+	// OnHistoryChanged is invoked after a successful upload so the tray menu
+	// and frontend can be refreshed from history.db.
+	OnHistoryChanged func()
 }
 
 type fileJob struct {
@@ -144,8 +155,11 @@ func (q *Queue) AcquireAndEnqueue(filePath string) error {
 	f, size, err := q.acquireFileWithRetry(filePath)
 	if err != nil {
 		q.logger.Error("processor: file acquisition failed", "path", filePath, "error", err)
-		if q.post.Notify != nil {
-			q.post.Notify("Error", fmt.Sprintf("No se pudo acceder al archivo: %s", filepath.Base(filePath)))
+		msg := fmt.Sprintf("No se pudo acceder al archivo: %s", filepath.Base(filePath))
+		if q.post.NotifyError != nil {
+			q.post.NotifyError("Error", msg, filePath, true)
+		} else if q.post.Notify != nil {
+			q.post.Notify("Error", msg)
 		}
 		return err
 	}
@@ -177,7 +191,9 @@ func (q *Queue) enqueueJob(job fileJob) {
 			_ = job.file.Close()
 		}
 		q.logger.Warn("processor: queue full, dropping file", "path", job.path)
-		if q.post.Notify != nil {
+		if q.post.NotifyError != nil {
+			q.post.NotifyError("Cola llena", "Demasiados archivos en espera, intentá más tarde", job.path, true)
+		} else if q.post.Notify != nil {
 			q.post.Notify("Cola llena", "Demasiados archivos en espera, intentá más tarde")
 		}
 	}
@@ -224,6 +240,16 @@ func (q *Queue) triggerOAuthLogin() {
 		}
 	}
 	q.authMgr.TriggerLoginAsync(openFn)
+}
+
+func (q *Queue) notifyError(title, message, filePath string, retryable bool) {
+	if q.post.NotifyError != nil {
+		q.post.NotifyError(title, message, filePath, retryable)
+		return
+	}
+	if q.post.Notify != nil {
+		q.post.Notify(title, message)
+	}
 }
 
 func (q *Queue) isExtEnabled(ext string) bool {
@@ -287,6 +313,9 @@ func (q *Queue) processOne(job fileJob, workerID int) {
 	defer closeJobFile()
 
 	q.logger.Info("processor: processing file", "worker", workerID, "path", filePath)
+	if q.post.NotifyProgress != nil {
+		q.post.NotifyProgress(filepath.Base(filePath))
+	}
 
 	if q.processFn == nil {
 		q.logger.Error("processor: processFn not configured", "path", filePath)
@@ -303,24 +332,18 @@ func (q *Queue) processOne(job fileJob, workerID int) {
 				job.file = nil
 			}
 			q.authMgr.EnqueuePendingFile(filePath)
-			if q.post.Notify != nil {
-				q.post.Notify("Sesión expirada", "Tu sesión de Google expiró")
-			}
+			q.notifyError("Sesión expirada", "Tu sesión de Google expiró", filePath, false)
 			q.logger.Warn("processor: invalid grant, file re-queued for re-auth", "path", filePath)
 			q.triggerOAuthLogin()
 			return
 		}
 		if errors.Is(err, drive.ErrNoConnectivity) {
 			q.logger.Warn("processor: no internet connectivity", "path", filePath, "error", err)
-			if q.post.Notify != nil {
-				q.post.Notify("Sin conexión a internet", fmt.Sprintf("No se pudo subir %s", filepath.Base(filePath)))
-			}
+			q.notifyError("Sin conexión a internet", fmt.Sprintf("No se pudo subir %s", filepath.Base(filePath)), filePath, true)
 			return
 		}
 		q.logger.Error("processor: upload failed", "path", filePath, "error", err)
-		if q.post.Notify != nil {
-			q.post.Notify("Error de subida", fmt.Sprintf("No se pudo subir %s: %v", filepath.Base(filePath), err))
-		}
+		q.notifyError("Error de subida", fmt.Sprintf("No se pudo subir %s: %v", filepath.Base(filePath), err), filePath, true)
 		return
 	}
 
@@ -330,7 +353,9 @@ func (q *Queue) processOne(job fileJob, workerID int) {
 		accountEmail = q.authMgr.AccountEmail()
 	}
 
-	if q.post.Notify != nil {
+	if q.post.NotifySuccess != nil {
+		q.post.NotifySuccess(fileName, result.WebViewLink, filePath)
+	} else if q.post.Notify != nil {
 		switch {
 		case result.FromCache:
 			q.post.Notify("Abriendo desde Drive...", fileName)
@@ -339,6 +364,10 @@ func (q *Queue) processOne(job fileJob, workerID int) {
 		default:
 			q.post.Notify("Subida completada", fileName)
 		}
+	}
+
+	if q.post.OnHistoryChanged != nil {
+		q.post.OnHistoryChanged()
 	}
 
 	// Post-action: open in browser with ?authuser=<email>.

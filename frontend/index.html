@@ -4,12 +4,264 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Go2Drive — Configuración</title>
+  <link rel="stylesheet" href="/src/style.css" />
 </head>
 <body>
-  <main id="app">
-    <h1>Go2Drive — Configuración</h1>
-    <p>Base Wails v3 activa (Hito 1).</p>
-  </main>
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">G2</div>
+        <div class="brand-text">
+          <strong>Go2Drive</strong>
+          <span>Configuración</span>
+        </div>
+      </div>
+
+      <nav class="tabs" role="tablist" aria-label="Secciones de configuración">
+        <button class="tab is-active" role="tab" data-tab="account" aria-selected="true">
+          <span class="tab-icon" aria-hidden="true">◎</span> Cuenta
+        </button>
+        <button class="tab" role="tab" data-tab="destination" aria-selected="false">
+          <span class="tab-icon" aria-hidden="true">▣</span> Destino en Drive
+        </button>
+        <button class="tab" role="tab" data-tab="behavior" aria-selected="false">
+          <span class="tab-icon" aria-hidden="true">⚙</span> Comportamiento
+        </button>
+        <button class="tab" role="tab" data-tab="system" aria-selected="false">
+          <span class="tab-icon" aria-hidden="true">⊞</span> Sistema
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <span id="save-indicator" class="save-indicator" role="status" aria-live="polite"></span>
+      </div>
+    </aside>
+
+    <main class="content">
+      <!-- Cuenta -->
+      <section class="panel is-active" id="panel-account" role="tabpanel">
+        <header class="panel-header">
+          <h1>Cuenta</h1>
+          <p>Vinculá la cuenta de Google que se usará para subir tus documentos.</p>
+        </header>
+
+        <div class="card account-card">
+          <div class="account-row">
+            <div id="auth-dot" class="status-dot status-dot--off" aria-hidden="true"></div>
+            <div class="account-info">
+              <span id="auth-title" class="account-title">Sin vincular</span>
+              <span id="auth-email" class="account-email">Todavía no hay una cuenta de Google conectada.</span>
+            </div>
+          </div>
+          <div class="button-row">
+            <button id="btn-login" class="btn btn--primary">Vincular cuenta</button>
+            <button id="btn-logout" class="btn btn--ghost" disabled>Cerrar sesión</button>
+          </div>
+          <p class="hint" id="auth-hint"></p>
+        </div>
+
+        <div class="card">
+          <div class="setting">
+            <div class="setting-text">
+              <span class="setting-title">Pausar interceptación</span>
+              <span class="setting-desc">Suspende temporalmente la apertura automática de documentos.</span>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="paused-toggle" />
+              <span class="switch-track" aria-hidden="true"></span>
+            </label>
+          </div>
+        </div>
+      </section>
+
+      <!-- Destino en Drive -->
+      <section class="panel" id="panel-destination" role="tabpanel">
+        <header class="panel-header">
+          <h1>Destino en Drive</h1>
+          <p>Elegí dónde se van a guardar los documentos convertidos.</p>
+        </header>
+
+        <div class="card">
+          <label class="field">
+            <span class="field-label">Nombre de la carpeta raíz</span>
+            <input type="text" id="root-folder-name" placeholder="Abiertos en Drive" autocomplete="off" />
+            <span class="field-help">Se crea automáticamente en tu Drive si no existe.</span>
+          </label>
+        </div>
+
+        <div class="card">
+          <div class="setting">
+            <div class="setting-text">
+              <span class="setting-title">Organizar en subcarpetas por fecha</span>
+              <span class="setting-desc">Agrupa los archivos dentro de la carpeta raíz.</span>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="date-subfolders-enabled" />
+              <span class="switch-track" aria-hidden="true"></span>
+            </label>
+          </div>
+
+          <label class="field field--inline" id="date-mode-field">
+            <span class="field-label">Frecuencia</span>
+            <select id="date-subfolder-mode">
+              <option value="daily">Diaria</option>
+              <option value="weekly">Semanal</option>
+              <option value="monthly">Mensual</option>
+            </select>
+          </label>
+          <p class="hint">Ejemplos: <code>2026-11-26</code>, <code>2026-W48</code>, <code>2026-11</code>.</p>
+        </div>
+      </section>
+
+      <!-- Comportamiento -->
+      <section class="panel" id="panel-behavior" role="tabpanel">
+        <header class="panel-header">
+          <h1>Comportamiento y formatos</h1>
+          <p>Definí cómo se convierten y qué acciones se ejecutan al abrir un archivo.</p>
+        </header>
+
+        <div class="card">
+          <span class="group-title">Formato de subida</span>
+          <label class="radio">
+            <input type="radio" name="convert-mode" value="original" />
+            <span>
+              <strong>Mantener formato original</strong>
+              <small>El archivo se guarda tal cual lo tenés (.docx, .xlsx, …).</small>
+            </span>
+          </label>
+          <label class="radio">
+            <input type="radio" name="convert-mode" value="google" />
+            <span>
+              <strong>Convertir siempre a formato Google</strong>
+              <small>Se abre como Google Docs, Sheets o Slides.</small>
+            </span>
+          </label>
+
+          <div class="divider"></div>
+
+          <div class="setting">
+            <div class="setting-text">
+              <span class="setting-title">Convertir automáticamente formatos antiguos</span>
+              <span class="setting-desc">Aplica a .doc, .xls y .ppt.</span>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="auto-convert-legacy" />
+              <span class="switch-track" aria-hidden="true"></span>
+            </label>
+          </div>
+        </div>
+
+        <div class="card">
+          <span class="group-title">Al reabrir un archivo modificado</span>
+          <label class="radio">
+            <input type="radio" name="overwrite-mode" value="copy" />
+            <span>
+              <strong>Crear copia nueva</strong>
+              <small>Conserva la versión anterior en Drive.</small>
+            </span>
+          </label>
+          <label class="radio">
+            <input type="radio" name="overwrite-mode" value="overwrite" />
+            <span>
+              <strong>Sobrescribir archivo en Drive</strong>
+              <small>Mantiene el mismo enlace y actualiza el contenido.</small>
+            </span>
+          </label>
+        </div>
+
+        <div class="card">
+          <span class="group-title">Acciones al abrir</span>
+          <div class="setting">
+            <div class="setting-text">
+              <span class="setting-title">Copiar enlace al portapapeles</span>
+              <span class="setting-desc">Copia la URL limpia del archivo en Drive.</span>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="copy-link" />
+              <span class="switch-track" aria-hidden="true"></span>
+            </label>
+          </div>
+          <div class="setting">
+            <div class="setting-text">
+              <span class="setting-title">Mover archivo local a la Papelera</span>
+              <span class="setting-desc">El original se envía a la Papelera de Windows tras subirlo.</span>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="trash-local" />
+              <span class="switch-track" aria-hidden="true"></span>
+            </label>
+          </div>
+        </div>
+      </section>
+
+      <!-- Sistema -->
+      <section class="panel" id="panel-system" role="tabpanel">
+        <header class="panel-header">
+          <h1>Sistema, extensiones y navegador</h1>
+          <p>Integración con Windows, formatos admitidos y navegador de apertura.</p>
+        </header>
+
+        <div class="card">
+          <label class="field">
+            <span class="field-label">Navegador y perfil</span>
+            <select id="browser-select"></select>
+            <span class="field-help">El archivo de Drive se abrirá con el perfil elegido.</span>
+          </label>
+        </div>
+
+        <div class="card">
+          <span class="group-title">Integración con Windows</span>
+          <div class="setting">
+            <div class="setting-text">
+              <span class="setting-title">Iniciar con Windows</span>
+              <span class="setting-desc">Arranca minimizado en la bandeja al iniciar sesión.</span>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="start-with-windows" />
+              <span class="switch-track" aria-hidden="true"></span>
+            </label>
+          </div>
+          <div class="setting">
+            <div class="setting-text">
+              <span class="setting-title">Menú contextual (clic derecho)</span>
+              <span class="setting-desc">Agrega “Abrir con Go2Drive” a las extensiones habilitadas.</span>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="context-menu" />
+              <span class="switch-track" aria-hidden="true"></span>
+            </label>
+          </div>
+          <div class="setting">
+            <div class="setting-text">
+              <span class="setting-title">Agregar a “Enviar a”</span>
+              <span class="setting-desc">Crea el acceso directo en el menú Enviar a de Windows.</span>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="sendto-shortcut" />
+              <span class="switch-track" aria-hidden="true"></span>
+            </label>
+          </div>
+          <div class="button-row">
+            <button id="btn-default-apps" class="btn btn--ghost">Configurar como programa predeterminado</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <span class="group-title">Extensiones habilitadas</span>
+          <div id="extensions-grid" class="extensions-grid"></div>
+        </div>
+
+        <div class="card">
+          <span class="group-title">Mantenimiento</span>
+          <div class="button-row">
+            <button id="btn-clear-history" class="btn btn--danger">Limpiar historial local</button>
+            <button id="btn-open-data" class="btn btn--ghost">Abrir carpeta de datos y logs</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

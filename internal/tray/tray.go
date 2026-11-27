@@ -3,6 +3,7 @@
 package tray
 
 import (
+	"fmt"
 	"log/slog"
 	"sync/atomic"
 
@@ -10,17 +11,25 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/events"
 )
 
+// RecentFile is one entry in the dynamic "Últimos archivos" submenu.
+type RecentFile struct {
+	Name string
+	URL  string
+}
+
 // Manager owns the native Wails v3 System Tray and lazily creates the settings window.
 type Manager struct {
-	app          *application.App
-	systray      *application.SystemTray
-	menu         *application.Menu
-	pauseItem    *application.MenuItem
-	recentMenu   *application.Menu
-	configWindow *application.WebviewWindow
-	paused       atomic.Bool
-	logger       *slog.Logger
-	onQuit       func()
+	app           *application.App
+	systray       *application.SystemTray
+	menu          *application.Menu
+	pauseItem     *application.MenuItem
+	recentMenu    *application.Menu
+	configWindow  *application.WebviewWindow
+	paused        atomic.Bool
+	logger        *slog.Logger
+	onQuit        func()
+	onPauseChange func(bool)
+	openURL       func(url string) error
 }
 
 // NewManager configures the native Wails v3 SystemTray and menu without creating any WebviewWindow.
@@ -60,6 +69,9 @@ func NewManager(app *application.App, icon []byte, logger *slog.Logger, onQuit f
 		if m.logger != nil {
 			m.logger.Info("interception state changed", "paused", paused)
 		}
+		if m.onPauseChange != nil {
+			m.onPauseChange(paused)
+		}
 	})
 
 	menu.AddSeparator()
@@ -86,6 +98,102 @@ func NewManager(app *application.App, icon []byte, logger *slog.Logger, onQuit f
 	return m
 }
 
+// SetOpenURLHandler configures how recent-file entries open their Drive link.
+func (m *Manager) SetOpenURLHandler(fn func(url string) error) {
+	if m == nil {
+		return
+	}
+	m.openURL = fn
+}
+
+// SetOnPauseChange registers a callback invoked when the user toggles the tray checkbox.
+func (m *Manager) SetOnPauseChange(fn func(bool)) {
+	if m == nil {
+		return
+	}
+	m.onPauseChange = fn
+}
+
+// SetPaused updates the tray checkbox without firing the user click callback.
+func (m *Manager) SetPaused(paused bool) {
+	if m == nil {
+		return
+	}
+	apply := func() {
+		m.paused.Store(paused)
+		if m.pauseItem != nil {
+			m.pauseItem.SetChecked(paused)
+		}
+		if paused {
+			m.systray.SetTooltip("Go2Drive (Pausado)")
+		} else {
+			m.systray.SetTooltip("Go2Drive")
+		}
+	}
+	// Called from the frontend after the app is running.
+	m.safeInvoke(apply)
+}
+
+// SetInitialRecentFiles populates the submenu before app.Run() builds the native
+// menu. It must be called before the application starts.
+func (m *Manager) SetInitialRecentFiles(files []RecentFile) {
+	if m == nil {
+		return
+	}
+	m.applyRecentFiles(files)
+}
+
+// UpdateRecentFiles rebuilds the "Últimos archivos" submenu on the UI thread.
+func (m *Manager) UpdateRecentFiles(files []RecentFile) {
+	if m == nil {
+		return
+	}
+	m.safeInvoke(func() {
+		m.applyRecentFiles(files)
+	})
+}
+
+func (m *Manager) safeInvoke(fn func()) {
+	defer func() {
+		if r := recover(); r != nil && m.logger != nil {
+			m.logger.Warn("tray update skipped because the UI loop is not ready", "error", r)
+		}
+	}()
+	application.InvokeAsync(fn)
+}
+
+func (m *Manager) applyRecentFiles(files []RecentFile) {
+	if m.recentMenu == nil {
+		return
+	}
+	m.recentMenu.Clear()
+	if len(files) == 0 {
+		m.recentMenu.Add("Sin archivos recientes").SetEnabled(false)
+	} else {
+		for _, f := range files {
+			file := f
+			label := file.Name
+			if label == "" {
+				label = "Archivo sin nombre"
+			}
+			label = truncate(label, 60)
+			m.recentMenu.Add(label).OnClick(func(_ *application.Context) {
+				if m.openURL == nil {
+					return
+				}
+				if err := m.openURL(file.URL); err != nil && m.logger != nil {
+					m.logger.Error("failed to open recent file", "url", file.URL, "error", err)
+				}
+			})
+		}
+	}
+	if m.app != nil && m.menu != nil {
+		// Rebuild the whole tray menu: submenus are owned by their parent's
+		// native HMENU, so updating only the child would not reach the tray.
+		m.menu.Update()
+	}
+}
+
 // ShowConfigWindow lazily creates the WebviewWindow on first call and brings it to front.
 // Closing the window hides it instead of destroying WebView2 or exiting the daemon.
 func (m *Manager) ShowConfigWindow() {
@@ -93,7 +201,7 @@ func (m *Manager) ShowConfigWindow() {
 		return
 	}
 
-	application.InvokeAsync(func() {
+	m.safeInvoke(func() {
 		if m.configWindow == nil {
 			win := m.app.Window.NewWithOptions(application.WebviewWindowOptions{
 				Name:             "config",
@@ -129,4 +237,11 @@ func (m *Manager) ShowConfigWindow() {
 // IsPaused reports whether file interception is currently paused from the tray checkbox.
 func (m *Manager) IsPaused() bool {
 	return m.paused.Load()
+}
+
+func truncate(s string, max int) string {
+	if len(s) <= max {
+		return s
+	}
+	return fmt.Sprintf("%s…", s[:max-1])
 }
