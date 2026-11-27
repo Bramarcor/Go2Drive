@@ -36,4 +36,13 @@ func TestWriteCallbackPageRendersLogo(t *testing.T) {
 	if !strings.Contains(body, "badge--ok") {
 		t.Error("success badge class is missing")
 	}
+	if !strings.Contains(body, `id="close-tab"`) {
+		t.Error("close tab button is missing from the callback page")
+	}
+	if !strings.Contains(body, `id="close-hint"`) {
+		t.Error("close tab fallback hint is missing from the callback page")
+	}
+	if strings.Contains(body, `onclick="window.close()"`) {
+		t.Error("close button must not rely on a bare window.close(), which browsers block")
+	}
 }

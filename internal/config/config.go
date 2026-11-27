@@ -34,7 +34,7 @@ type Config struct {
 // DefaultConfig returns a Config initialized with the default application values.
 func DefaultConfig() *Config {
 	return &Config{
-		RootFolderName:           "Abiertos en Drive",
+		RootFolderName:           "Go2Drive",
 		RootFolderID:             "",
 		DateSubfoldersEnabled:    false,
 		DateSubfolderMode:        "monthly",

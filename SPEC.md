@@ -73,8 +73,9 @@ Al recibir una ruta válida por el *Named Pipe*:
 2. **Control de sesión (Onboarding automático):** Si no existe `token.json` válido, encola la ruta en memoria, abre el flujo OAuth loopback local (`http://127.0.0.1:<puerto_libre>/callback`) en el navegador y, al completarse el login, retoma el procesamiento automáticamente.
 3. **Cálculo de huella digital:** Calcula `SHA-256` del archivo y obtiene `account_email`.
 4. **Caché anti-duplicados y política de archivos modificados (SQLite):**
-   * Busca coincidencia exacta por `(sha256, account_email)`:
+   * Busca coincidencia exacta por `(sha256, file_name, account_email)`:
      * **Si existe:** Omite la subida, notifica *"Abriendo desde Drive..."* y salta al paso 7 usando el `web_view_link` guardado.
+     * **Si el mismo contenido aparece con otro nombre:** lo trata como un archivo nuevo (sube una copia con el nombre actual) en lugar de reutilizar la copia anterior.
    * Si no coincide el hash, verifica si existe un registro previo con el mismo `(file_name, target_folder_id, account_email)` y si está activa la opción `overwrite_modified_files`:
      * **Si está activa:** Ejecuta `files.Update` sobrescribiendo el contenido del `drive_file_id` existente (manteniendo la misma URL en Drive).
      * **Si está desactivada (por defecto):** Crea un archivo nuevo mediante `files.Create`.
@@ -121,7 +122,7 @@ CREATE TABLE IF NOT EXISTS uploaded_files (
     web_view_link TEXT NOT NULL,
     converted INTEGER NOT NULL DEFAULT 0,
     uploaded_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE(sha256, account_email)
+    UNIQUE(sha256, account_email, file_name)
 );
 
 CREATE INDEX IF NOT EXISTS idx_hash_account ON uploaded_files(sha256, account_email);
@@ -132,7 +133,7 @@ CREATE INDEX IF NOT EXISTS idx_uploaded_at ON uploaded_files(uploaded_at DESC);
 ### 6.2. Esquema `config.json`
 ```json
 {
-  "root_folder_name": "Abiertos en Drive",
+  "root_folder_name": "Go2Drive",
   "root_folder_id": "",
   "date_subfolders_enabled": false,
   "date_subfolder_mode": "monthly",

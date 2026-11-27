@@ -14,7 +14,7 @@ func TestLoadAndSaveAtomic(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load default failed: %v", err)
 	}
-	if cfg.RootFolderName != "Abiertos en Drive" {
+	if cfg.RootFolderName != "Go2Drive" {
 		t.Fatalf("unexpected default RootFolderName: %q", cfg.RootFolderName)
 	}
 	if _, err := os.Stat(cfgPath); err != nil {

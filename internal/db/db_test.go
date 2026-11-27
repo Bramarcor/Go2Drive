@@ -1,6 +1,7 @@
 package db
 
 import (
+	"database/sql"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -75,22 +76,127 @@ func TestUpsertAndLookup(t *testing.T) {
 		t.Fatal("expected Converted=true")
 	}
 
-	// Upsert same (sha256, account_email) -> should update existing row
-	uf.FileName = "report_v2.docx"
+	// Upsert same (sha256, account_email, file_name) -> should update existing row.
+	uf.DriveFileID = "drive1-updated"
 	if err := store.Upsert(uf); err != nil {
 		t.Fatalf("Upsert update: %v", err)
 	}
-	updated, err := store.LookupByHash("abc123", "user@example.com")
+	updated, err := store.LookupByHashAndName("abc123", "report.docx", "user@example.com")
 	if err != nil {
-		t.Fatalf("LookupByHash after update: %v", err)
+		t.Fatalf("LookupByHashAndName after update: %v", err)
 	}
-	if updated.FileName != "report_v2.docx" {
-		t.Fatalf("expected updated FileName, got %q", updated.FileName)
+	if updated == nil || updated.DriveFileID != "drive1-updated" {
+		t.Fatalf("expected updated DriveFileID, got %+v", updated)
+	}
+
+	// Renaming the same content must create a separate record instead of
+	// replacing the previous one, so the rename is re-uploaded and opened from
+	// the new Drive copy.
+	renamed := *uf
+	renamed.FileName = "report_v2.docx"
+	renamed.DriveFileID = "drive-renamed"
+	if err := store.Upsert(&renamed); err != nil {
+		t.Fatalf("Upsert renamed copy: %v", err)
+	}
+
+	original, err := store.LookupByHashAndName("abc123", "report.docx", "user@example.com")
+	if err != nil {
+		t.Fatalf("LookupByHashAndName original: %v", err)
+	}
+	if original == nil || original.DriveFileID != "drive1-updated" {
+		t.Fatalf("expected original record to survive a rename, got %+v", original)
+	}
+
+	newName, err := store.LookupByHashAndName("abc123", "report_v2.docx", "user@example.com")
+	if err != nil {
+		t.Fatalf("LookupByHashAndName renamed: %v", err)
+	}
+	if newName == nil || newName.DriveFileID != "drive-renamed" {
+		t.Fatalf("expected renamed record, got %+v", newName)
+	}
+
+	// A different name with the same bytes is not a cache hit.
+	missName, err := store.LookupByHashAndName("abc123", "otro-nombre.docx", "user@example.com")
+	if err != nil {
+		t.Fatalf("LookupByHashAndName miss: %v", err)
+	}
+	if missName != nil {
+		t.Fatalf("expected nil for a different file name, got %+v", missName)
 	}
 }
 
-func TestLookupByNameFolderAccount(t *testing.T) {
-	dbPath := filepath.Join(t.TempDir(), "test.db")
+func TestOpenMigratesLegacySchemaForRenamedFiles(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "legacy.db")
+
+	legacy, err := sql.Open("sqlite", dbPath)
+	if err != nil {
+		t.Fatalf("open legacy db: %v", err)
+	}
+	const legacySchema = `
+CREATE TABLE uploaded_files (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    sha256 TEXT NOT NULL,
+    account_email TEXT NOT NULL,
+    file_name TEXT NOT NULL,
+    original_ext TEXT NOT NULL,
+    file_size INTEGER NOT NULL,
+    target_folder_id TEXT NOT NULL,
+    drive_file_id TEXT NOT NULL,
+    web_view_link TEXT NOT NULL,
+    converted INTEGER NOT NULL DEFAULT 0,
+    uploaded_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(sha256, account_email)
+);`
+	if _, err := legacy.Exec(legacySchema); err != nil {
+		t.Fatalf("create legacy schema: %v", err)
+	}
+	if _, err := legacy.Exec(`INSERT INTO uploaded_files
+	    (sha256, account_email, file_name, original_ext, file_size, target_folder_id, drive_file_id, web_view_link, converted)
+	    VALUES ('hash-legacy', 'user@example.com', 'viejo.docx', '.docx', 10, 'folder1', 'drive-legacy', 'https://drive/legacy', 0);`); err != nil {
+		t.Fatalf("insert legacy row: %v", err)
+	}
+	if err := legacy.Close(); err != nil {
+		t.Fatalf("close legacy db: %v", err)
+	}
+
+	store, err := Open(dbPath)
+	if err != nil {
+		t.Fatalf("Open after legacy schema: %v", err)
+	}
+	defer store.Close()
+
+	preserved, err := store.LookupByHashAndName("hash-legacy", "viejo.docx", "user@example.com")
+	if err != nil {
+		t.Fatalf("lookup migrated row: %v", err)
+	}
+	if preserved == nil || preserved.DriveFileID != "drive-legacy" {
+		t.Fatalf("legacy row was not preserved by the migration: %+v", preserved)
+	}
+
+	// After the migration the same bytes under a new name are allowed.
+	if err := store.Upsert(&UploadedFile{
+		SHA256:         "hash-legacy",
+		AccountEmail:   "user@example.com",
+		FileName:       "nuevo.docx",
+		OriginalExt:    ".docx",
+		FileSize:       10,
+		TargetFolderID: "folder1",
+		DriveFileID:    "drive-nuevo",
+		WebViewLink:    "https://drive/nuevo",
+	}); err != nil {
+		t.Fatalf("insert renamed row after migration: %v", err)
+	}
+
+	recent, err := store.RecentFiles(10)
+	if err != nil {
+		t.Fatalf("RecentFiles: %v", err)
+	}
+	if len(recent) != 2 {
+		t.Fatalf("expected 2 rows after rename, got %d", len(recent))
+	}
+}
+
+func TestLookupByNameFolderAccount(t *testing.T) {	dbPath := filepath.Join(t.TempDir(), "test.db")
 	store, err := Open(dbPath)
 	if err != nil {
 		t.Fatalf("Open: %v", err)

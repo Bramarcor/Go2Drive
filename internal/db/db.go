@@ -52,6 +52,11 @@ func Open(path string) (*Store, error) {
 }
 
 func migrate(db *sql.DB) error {
+	var version int
+	if err := db.QueryRow("PRAGMA user_version;").Scan(&version); err != nil {
+		return fmt.Errorf("read sqlite schema version: %w", err)
+	}
+
 	const schema = `
 CREATE TABLE IF NOT EXISTS uploaded_files (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -65,7 +70,7 @@ CREATE TABLE IF NOT EXISTS uploaded_files (
     web_view_link TEXT NOT NULL,
     converted INTEGER NOT NULL DEFAULT 0,
     uploaded_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE(sha256, account_email)
+    UNIQUE(sha256, account_email, file_name)
 );
 
 CREATE INDEX IF NOT EXISTS idx_hash_account ON uploaded_files(sha256, account_email);
@@ -75,15 +80,79 @@ CREATE INDEX IF NOT EXISTS idx_uploaded_at ON uploaded_files(uploaded_at DESC);
 	if _, err := db.Exec(schema); err != nil {
 		return fmt.Errorf("migrate sqlite schema: %w", err)
 	}
+
+	if version >= schemaVersion {
+		return nil
+	}
+	if err := upgradeToSchemaVersion1(db); err != nil {
+		return err
+	}
+	return nil
+}
+
+// schemaVersion 1 changed the dedup key from (sha256, account_email) to
+// (sha256, account_email, file_name) so renaming a file is treated as a new
+// upload instead of re-opening the previous Drive copy.
+const schemaVersion = 1
+
+// upgradeToSchemaVersion1 rebuilds legacy tables whose UNIQUE constraint does
+// not include file_name. Rebuilding is safe and idempotent because the source
+// rows are copied before the old table is dropped.
+func upgradeToSchemaVersion1(db *sql.DB) error {
+	tx, err := db.Begin()
+	if err != nil {
+		return fmt.Errorf("begin schema upgrade: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	stmts := []string{
+		`DROP TABLE IF EXISTS uploaded_files_v1;`,
+		`CREATE TABLE uploaded_files_v1 (
+		    id INTEGER PRIMARY KEY AUTOINCREMENT,
+		    sha256 TEXT NOT NULL,
+		    account_email TEXT NOT NULL,
+		    file_name TEXT NOT NULL,
+		    original_ext TEXT NOT NULL,
+		    file_size INTEGER NOT NULL,
+		    target_folder_id TEXT NOT NULL,
+		    drive_file_id TEXT NOT NULL,
+		    web_view_link TEXT NOT NULL,
+		    converted INTEGER NOT NULL DEFAULT 0,
+		    uploaded_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+		    UNIQUE(sha256, account_email, file_name)
+		);`,
+		`INSERT OR IGNORE INTO uploaded_files_v1
+		    (id, sha256, account_email, file_name, original_ext, file_size,
+		     target_folder_id, drive_file_id, web_view_link, converted, uploaded_at)
+		    SELECT id, sha256, account_email, file_name, original_ext, file_size,
+		           target_folder_id, drive_file_id, web_view_link, converted, uploaded_at
+		    FROM uploaded_files;`,
+		`DROP TABLE uploaded_files;`,
+		`ALTER TABLE uploaded_files_v1 RENAME TO uploaded_files;`,
+		`CREATE INDEX IF NOT EXISTS idx_hash_account ON uploaded_files(sha256, account_email);`,
+		`CREATE INDEX IF NOT EXISTS idx_name_folder_account ON uploaded_files(file_name, target_folder_id, account_email);`,
+		`CREATE INDEX IF NOT EXISTS idx_uploaded_at ON uploaded_files(uploaded_at DESC);`,
+		`PRAGMA user_version = 1;`,
+	}
+	for _, stmt := range stmts {
+		if _, err := tx.Exec(stmt); err != nil {
+			return fmt.Errorf("upgrade sqlite schema to v1: %w", err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit schema upgrade: %w", err)
+	}
 	return nil
 }
 
 // LookupByHash finds a record matching the exact (sha256, account_email) pair.
-// Returns nil, nil if no match is found.
+// Because the same content may live under several names, the most recent row
+// is returned. Returns nil, nil if no match is found.
 func (s *Store) LookupByHash(sha256, accountEmail string) (*UploadedFile, error) {
 	const q = `SELECT id, sha256, account_email, file_name, original_ext, file_size,
 	           target_folder_id, drive_file_id, web_view_link, converted, uploaded_at
-	           FROM uploaded_files WHERE sha256 = ? AND account_email = ?`
+	           FROM uploaded_files WHERE sha256 = ? AND account_email = ?
+	           ORDER BY uploaded_at DESC LIMIT 1`
 	row := s.db.QueryRow(q, sha256, accountEmail)
 	uf := &UploadedFile{}
 	var converted int
@@ -94,6 +163,30 @@ func (s *Store) LookupByHash(sha256, accountEmail string) (*UploadedFile, error)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("lookup by hash: %w", err)
+	}
+	uf.Converted = converted != 0
+	return uf, nil
+}
+
+// LookupByHashAndName finds a record by (sha256, file_name, account_email).
+// This is the anti-duplicate cache key: the exact same bytes under a different
+// name must be uploaded as a new file (and opened from its own Drive copy).
+// Returns nil, nil if no match is found.
+func (s *Store) LookupByHashAndName(sha256, fileName, accountEmail string) (*UploadedFile, error) {
+	const q = `SELECT id, sha256, account_email, file_name, original_ext, file_size,
+	           target_folder_id, drive_file_id, web_view_link, converted, uploaded_at
+	           FROM uploaded_files WHERE sha256 = ? AND file_name = ? AND account_email = ?
+	           ORDER BY uploaded_at DESC LIMIT 1`
+	row := s.db.QueryRow(q, sha256, fileName, accountEmail)
+	uf := &UploadedFile{}
+	var converted int
+	err := row.Scan(&uf.ID, &uf.SHA256, &uf.AccountEmail, &uf.FileName, &uf.OriginalExt,
+		&uf.FileSize, &uf.TargetFolderID, &uf.DriveFileID, &uf.WebViewLink, &converted, &uf.UploadedAt)
+	if err == sql.ErrNoRows {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("lookup by hash/name: %w", err)
 	}
 	uf.Converted = converted != 0
 	return uf, nil
@@ -121,13 +214,14 @@ func (s *Store) LookupByNameFolderAccount(fileName, targetFolderID, accountEmail
 	return uf, nil
 }
 
-// Upsert inserts or replaces (by UNIQUE(sha256, account_email)) an upload record.
+// Upsert inserts or replaces (by UNIQUE(sha256, account_email, file_name)) an
+// upload record. Renaming the same content creates a separate row, so both the
+// old and the new Drive copy stay in history.
 func (s *Store) Upsert(uf *UploadedFile) error {
 	const q = `INSERT INTO uploaded_files (sha256, account_email, file_name, original_ext, file_size,
 	           target_folder_id, drive_file_id, web_view_link, converted, uploaded_at)
 	           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
-	           ON CONFLICT(sha256, account_email) DO UPDATE SET
-	               file_name = excluded.file_name,
+	           ON CONFLICT(sha256, account_email, file_name) DO UPDATE SET
 	               original_ext = excluded.original_ext,
 	               file_size = excluded.file_size,
 	               target_folder_id = excluded.target_folder_id,

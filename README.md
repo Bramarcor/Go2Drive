@@ -43,7 +43,7 @@ Todo ocurre en segundo plano. La configuración se abre desde el ícono de la ba
 - **Arranque ultrarrápido.** La ruta CLI se evalúa antes de inicializar Wails, WebView2 o SQLite; el proceso disparador dura ~15 ms.
 - **Instancia única** garantizada con un mutex global de Windows (`Global\Go2DriveSingleInstanceMutex`).
 - **IPC por Named Pipe** (`\\.\pipe\Go2DrivePipe`) con protocolo JSON, respuestas `ACK`/`ERR` y autoarranque del daemon si no está corriendo.
-- **Sin subidas duplicadas.** Caché local por `(SHA-256, cuenta)` en SQLite; los archivos ya subidos se abren directo desde Drive.
+- **Sin subidas duplicadas.** Caché local por `(SHA-256, nombre, cuenta)` en SQLite; los archivos ya subidos se abren directo desde Drive, y si cambiás el nombre se sube y abre una copia nueva.
 - **Carpetas por fecha opcionales** (`YYYY-MM-DD`, `YYYY-Www`, `YYYY-MM`), protegidas con `singleflight` para no crear duplicados en subidas concurrentes.
 - **Conversión opcional** a formato Google Docs/Sheets/Slides, con *fallback* automático al formato original si Drive rechaza la conversión por límites de tamaño o complejidad.
 - **Resiliencia:** filtros de archivos temporales (`~$*`, `.tmp`, `.part`, `.crdownload`, 0 bytes), reintentos ante archivos bloqueados, detección de `invalid_grant`, chequeo rápido de conectividad y cola FIFO con 3 workers.
@@ -210,7 +210,7 @@ Todo se guarda en `%LOCALAPPDATA%\Go2Drive\`:
 
 ```json
 {
-  "root_folder_name": "Abiertos en Drive",
+  "root_folder_name": "Go2Drive",
   "root_folder_id": "",
   "date_subfolders_enabled": false,
   "date_subfolder_mode": "monthly",
@@ -245,7 +245,7 @@ CREATE TABLE IF NOT EXISTS uploaded_files (
     web_view_link TEXT NOT NULL,
     converted INTEGER NOT NULL DEFAULT 0,
     uploaded_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE(sha256, account_email)
+    UNIQUE(sha256, account_email, file_name)
 );
 ```
 
@@ -256,7 +256,7 @@ CREATE TABLE IF NOT EXISTS uploaded_files (
 1. **Validación:** extensión habilitada, filtros de temporales/0 bytes y lectura del archivo con reintentos (3 × 300 ms). Recién entonces se envía el `ACK`.
 2. **Sesión:** si no hay token válido, el archivo queda retenido en cola mientras se abre el OAuth loopback; al completarse el login se procesa solo.
 3. **Huella digital:** SHA-256 + `account_email`.
-4. **Caché anti-duplicados:** si `(sha256, cuenta)` ya existe, se omite la subida y se abre el `web_view_link` guardado. Si el contenido cambió pero coincide `(nombre, carpeta, cuenta)`, se sobrescribe o se crea una copia según `overwrite_modified_files`.
+4. **Caché anti-duplicados:** si `(sha256, nombre, cuenta)` ya existe, se omite la subida y se abre el `web_view_link` guardado; si el mismo contenido aparece con otro nombre, se trata como archivo nuevo y se sube aparte. Si el contenido cambió pero coincide `(nombre, carpeta, cuenta)`, se sobrescribe o se crea una copia según `overwrite_modified_files`.
 5. **Carpeta destino:** verifica que la carpeta raíz exista y no esté en la papelera (si falta, la recrea) y resuelve la subcarpeta de fecha con `singleflight`.
 6. **Subida:** multipart (< 5 MB) o resumable (≥ 5 MB), con conversión opcional y *fallback* al formato original si Drive rechaza la conversión.
 7. **Post-acciones:** abre la URL con `?authuser=<email>`, copia el enlace al portapapeles y/o mueve el original a la Papelera, según la configuración.

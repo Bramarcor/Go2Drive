@@ -180,9 +180,11 @@ func (c *Client) ProcessFile(ctx context.Context, filePath string) (*UploadResul
 	fileName := filepath.Base(filePath)
 	ext := strings.ToLower(filepath.Ext(filePath))
 
-	// Step 2: Cache lookup by (sha256, account_email).
+	// Step 2: Cache lookup by (sha256, file_name, account_email). The file name is
+	// part of the key: renaming a file must be treated as a brand new upload
+	// instead of re-opening the previous Drive copy.
 	if c.store != nil {
-		cached, lookupErr := c.store.LookupByHash(hash, accountEmail)
+		cached, lookupErr := c.store.LookupByHashAndName(hash, fileName, accountEmail)
 		if lookupErr != nil {
 			c.logger.Error("cache lookup failed", "error", lookupErr)
 		}

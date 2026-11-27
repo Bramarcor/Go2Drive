@@ -173,6 +173,55 @@ func TestProcessFileCacheHitSkipsNetwork(t *testing.T) {
 	}
 }
 
+func TestProcessFileRenameIsNotCacheHit(t *testing.T) {
+	dir := t.TempDir()
+	original := filepath.Join(dir, "report.docx")
+	content := []byte("same bytes, different name")
+	if err := os.WriteFile(original, content, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	hash, size, err := HashFile(original)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	store, err := db.Open(filepath.Join(dir, "history.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	if err := store.Upsert(&db.UploadedFile{
+		SHA256:         hash,
+		AccountEmail:   "",
+		FileName:       "report.docx",
+		OriginalExt:    ".docx",
+		FileSize:       size,
+		TargetFolderID: "folder1",
+		DriveFileID:    "drive-original",
+		WebViewLink:    "https://docs.google.com/document/d/drive-original",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Same content under a new name: must not reuse the cached Drive copy.
+	renamed := filepath.Join(dir, "report-renamed.docx")
+	if err := os.WriteFile(renamed, content, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	noNetwork := errors.New("network disabled in test")
+	client := NewClient(nil, store, config.DefaultConfig(), "", nil)
+	client.connectivityCheck = func() error { return noNetwork }
+	client.driveServiceFn = func(_ context.Context) (*gapi.Service, error) {
+		return nil, errors.New("should not be reached")
+	}
+
+	if _, err := client.ProcessFile(context.Background(), renamed); !errors.Is(err, noNetwork) {
+		t.Fatalf("expected renamed file to skip the cache and reach the connectivity check, got %v", err)
+	}
+}
+
 func TestConcurrentSingleflightFolders(t *testing.T) {
 	var createCalls atomic.Int32
 

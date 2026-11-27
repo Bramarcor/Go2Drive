@@ -528,6 +528,13 @@ func writeCallbackPage(w http.ResponseWriter, status int, title, message string,
   }
   button:hover { filter: brightness(1.06); }
   button:active { transform: translateY(1px); }
+  button:disabled { cursor: default; opacity: .7; filter: none; }
+  [hidden] { display: none !important; }
+  .hint { margin-top: 18px; font-size: 13px; color: var(--muted); line-height: 1.6; }
+  kbd {
+    display: inline-block; padding: 1px 6px; border-radius: 6px; border: 1px solid var(--border);
+    background: var(--bg); font-family: inherit; font-size: 12px; font-weight: 600; color: var(--text);
+  }
   .footer { margin-top: 20px; font-size: 11.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 </style>
 </head>
@@ -537,9 +544,30 @@ func writeCallbackPage(w http.ResponseWriter, status int, title, message string,
     <div class="badge {{BADGE_CLASS}}" aria-hidden="true">{{BADGE_ICON}}</div>
     <h1>{{TITLE}}</h1>
     <p>{{MESSAGE}}</p>
-    <button type="button" onclick="window.close()">Cerrar esta pestaña</button>
+    <button type="button" id="close-tab">Cerrar esta pestaña</button>
+    <p class="hint" id="close-hint" hidden>El navegador no permite cerrar la pestaña por sí solo. Cerrala con <kbd>Ctrl</kbd>+<kbd>W</kbd> o con la X de la pestaña.</p>
     <div class="footer">Go2Drive</div>
   </main>
+  <script>
+    (function () {
+      var button = document.getElementById('close-tab');
+      var hint = document.getElementById('close-hint');
+      if (!button) { return; }
+      button.addEventListener('click', function () {
+        button.disabled = true;
+        button.textContent = 'Cerrando…';
+        // window.close() only closes tabs opened by script; opening '_self' first
+        // keeps it working on browsers that allow closing history-less tabs.
+        try { window.open('', '_self'); } catch (err) { /* ignored */ }
+        window.close();
+        // If the tab is still alive after the attempt, the browser blocked it.
+        setTimeout(function () {
+          button.hidden = true;
+          if (hint) { hint.hidden = false; }
+        }, 400);
+      });
+    })();
+  </script>
 </body>
 </html>`
 

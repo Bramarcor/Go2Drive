@@ -15,7 +15,7 @@ func TestNormalizeConfig(t *testing.T) {
 
 	got := normalizeConfig(*in)
 
-	if got.RootFolderName != "Abiertos en Drive" {
+	if got.RootFolderName != "Go2Drive" {
 		t.Fatalf("empty root folder name = %q", got.RootFolderName)
 	}
 	if got.DateSubfolderMode != "monthly" {
