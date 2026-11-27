@@ -353,4 +353,4 @@ go test ./...
 * Un `go build -ldflags="-H windowsgui"` sin credenciales deja `REPLACE_WITH_CLIENT_ID` y el login falla con `401 invalid_client`.
 * El instalador NSIS es opcional (`wails3 task windows:package INSTALL_SCOPE=user`) y requiere `makensis`.
 
-Los detalles completos de importación, build, distribución y uso están en [`README.md`](README.md).
+Los detalles completos de importación, build, distribución y uso están en [`README.md`](README.md). El proceso de publicación de binarios en la rama `releases` está en [`RELEASING.md`](RELEASING.md).

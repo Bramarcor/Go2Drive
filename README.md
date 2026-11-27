@@ -388,5 +388,5 @@ El trabajo asistido por IA se realizó con el modelo **DeepSeek V4.1 Flash 1017*
 
 ---
 
-**Documentación:** [`SPEC.md`](SPEC.md) (especificación técnica) · [`AGENTS.md`](AGENTS.md) (reglas de desarrollo).
+**Documentación:** [`SPEC.md`](SPEC.md) (especificación técnica) · [`AGENTS.md`](AGENTS.md) (reglas de desarrollo) · [`RELEASING.md`](RELEASING.md) (proceso de release).
 **Licencia:** sin licencia definida; contactá al autor antes de redistribuir.
