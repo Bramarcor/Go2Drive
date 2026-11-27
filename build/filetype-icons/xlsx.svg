@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    
+    <filter id="docShadow" x="-15%" y="-15%" width="135%" height="135%">
+      <feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#0F172A" flood-opacity="0.18" />
+    </filter>
+
+    
+    <filter id="driveShadow" x="-15%" y="-15%" width="135%" height="135%">
+      <feDropShadow dx="-2" dy="4" stdDeviation="6" flood-color="#0F172A" flood-opacity="0.22" />
+    </filter>
+
+    
+    <linearGradient id="arrowGrad" x1="0%" y1="50%" x2="100%" y2="50%">
+      <stop offset="0%" stop-color="#0284C7" />
+      <stop offset="100%" stop-color="#10B981" />
+    </linearGradient>
+  </defs>
+
+  
+  <g filter="url(#docShadow)">
+    
+    <path d="M 76 108 
+             H 220 
+             L 276 164 
+             V 380 
+             A 24 24 0 0 1 252 404 
+             H 76 
+             A 24 24 0 0 1 52 380 
+             V 132 
+             A 24 24 0 0 1 76 108 Z" fill="#107C41" stroke="#263445" stroke-width="16" stroke-linejoin="round" />
+
+    
+    <path d="M 220 108 
+             V 148 
+             A 16 16 0 0 0 236 164 
+             H 276 Z" fill="#B6E7CB" stroke="#263445" stroke-width="16" stroke-linejoin="round" />
+  </g>
+
+  
+  <g fill="none" stroke="#FFFFFF" stroke-linecap="round" stroke-linejoin="round">
+    
+    <line x1="88" y1="232" x2="136" y2="280" stroke-width="14" />
+    <line x1="136" y1="232" x2="88" y2="280" stroke-width="14" />
+    
+    
+    <line x1="162" y1="235" x2="222" y2="235" stroke-width="13" />
+    <line x1="162" y1="256" x2="230" y2="256" stroke-width="13" />
+    <line x1="162" y1="277" x2="196" y2="277" stroke-width="13" />
+  </g>
+
+  
+  <g fill="none" stroke="url(#arrowGrad)" stroke-width="20" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M 204 94 Q 274 44 346 90" />
+    <polyline points="337,57 346,90 313,96" />
+  </g>
+
+  
+  <g filter="url(#driveShadow)">
+    
+    <polygon points="331,216 369,216 458,370 414,370" fill="#FFBA00" />
+    
+    <polygon points="282,370 458,370 439,404 261,404" fill="#2684FC" />
+    
+    <polygon points="331,216 351,250 261,404 242,370" fill="#00AC47" />
+  </g>
+</svg>

@@ -5,10 +5,13 @@ package tray
 import (
 	"fmt"
 	"log/slog"
+	"sync"
 	"sync/atomic"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
+
+	"go2drive/internal/win32"
 )
 
 // RecentFile is one entry in the dynamic "Últimos archivos" submenu.
@@ -27,18 +30,21 @@ type Manager struct {
 	configWindow  *application.WebviewWindow
 	paused        atomic.Bool
 	logger        *slog.Logger
+	iconPath      string
 	onQuit        func()
 	onPauseChange func(bool)
 	openURL       func(url string) error
 }
 
 // NewManager configures the native Wails v3 SystemTray and menu without creating any WebviewWindow.
-// WebView2 is strictly deferred until ShowConfigWindow is triggered.
-func NewManager(app *application.App, icon []byte, logger *slog.Logger, onQuit func()) *Manager {
+// WebView2 is strictly deferred until ShowConfigWindow is triggered. iconPath
+// is the .ico file used for the settings window title bar and taskbar button.
+func NewManager(app *application.App, icon []byte, iconPath string, logger *slog.Logger, onQuit func()) *Manager {
 	m := &Manager{
-		app:    app,
-		logger: logger,
-		onQuit: onQuit,
+		app:      app,
+		logger:   logger,
+		iconPath: iconPath,
+		onQuit:   onQuit,
 	}
 
 	systray := app.SystemTray.New()
@@ -226,6 +232,26 @@ func (m *Manager) ShowConfigWindow() {
 			// needed so the window can never be destroyed by the X button.
 			win.RegisterHook(events.Windows.WindowClosing, hideOnClose)
 			win.RegisterHook(events.Common.WindowClosing, hideOnClose)
+
+			// Wails only sends WM_SETICON/ICON_BIG, so the title bar keeps the
+			// generic system icon unless ICON_SMALL is set as well. The native
+			// window may not exist yet when the options are applied, so retry on
+			// the first show; the sync.Once keeps it a one-shot operation.
+			var iconOnce sync.Once
+			applyIcon := func() {
+				hwnd := win.NativeWindow()
+				if hwnd == nil || m.iconPath == "" {
+					return
+				}
+				iconOnce.Do(func() {
+					if err := win32.ApplyWindowIcon(uintptr(hwnd), m.iconPath); err != nil && m.logger != nil {
+						m.logger.Warn("failed to apply configuration window icon", "error", err)
+					}
+				})
+			}
+			applyIcon()
+			win.RegisterHook(events.Common.WindowShow, func(_ *application.WindowEvent) { applyIcon() })
+
 			m.configWindow = win
 			if m.logger != nil {
 				m.logger.Info("configuration window created lazily")

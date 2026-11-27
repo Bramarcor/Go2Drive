@@ -98,9 +98,18 @@ func main() {
 		"root_folder", cfg.RootFolderName,
 	)
 
+	// Persist the icon next to the configuration. Registry associations,
+	// shortcuts and toasts point at this file instead of an index inside the
+	// executable, which keeps the shell icon correct after rebuilds or moves.
+	appIconPath := config.IconPath(dataDir)
+	if writeErr := os.WriteFile(appIconPath, trayIcon, 0o644); writeErr != nil {
+		logger.Warn("failed to write application icon", "error", writeErr)
+		appIconPath = ""
+	}
+
 	// Keep HKCU integration entries (Run key, context menu, SendTo, default app)
 	// in sync with the persisted configuration.
-	if err := ui.ApplyWindowsIntegration(*cfg); err != nil {
+	if err := ui.ApplyWindowsIntegration(*cfg, dataDir); err != nil {
 		logger.Warn("failed to apply Windows integration on startup", "error", err)
 	}
 
@@ -138,6 +147,8 @@ func main() {
 		Description: "Intercepta documentos locales y los abre en Google Drive",
 		Logger:      logger,
 		LogLevel:    slog.LevelWarn,
+		// Icon is Wails' fallback when no window icon resource is available.
+		Icon: trayIcon,
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(assets),
 		},
@@ -193,7 +204,7 @@ func main() {
 		notifier.Attach(wailsNotify)
 	}
 
-	trayMgr := tray.NewManager(app, trayIcon, logger, func() {
+	trayMgr := tray.NewManager(app, trayIcon, appIconPath, logger, func() {
 		logger.Info("exit requested from system tray")
 	})
 

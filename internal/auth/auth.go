@@ -5,6 +5,8 @@ package auth
 import (
 	"context"
 	"crypto/rand"
+	_ "embed"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -32,6 +34,15 @@ var (
 	defaultClientID     = "REPLACE_WITH_CLIENT_ID"
 	defaultClientSecret = "REPLACE_WITH_CLIENT_SECRET"
 )
+
+// The callback page is served by the loopback OAuth listener, so the logo has to
+// travel with the binary: it is inlined as SVG markup (vector, sharp at any DPI)
+// and as a base64 data URI for the tab favicon.
+//
+//go:embed assets/logo.svg
+var logoMarkup string
+
+var logoFavicon = "data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString([]byte(logoMarkup))
 
 const (
 	driveFileScope = "https://www.googleapis.com/auth/drive.file"
@@ -471,6 +482,7 @@ func writeCallbackPage(w http.ResponseWriter, status int, title, message string,
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
+<link rel="icon" type="image/svg+xml" href="{{FAVICON}}">
 <title>{{TITLE}} · Go2Drive</title>
 <style>
   :root {
@@ -499,12 +511,8 @@ func writeCallbackPage(w http.ResponseWriter, status int, title, message string,
     animation: rise .28s ease both;
   }
   @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-  .logo {
-    width: 58px; height: 58px; margin: 0 auto 18px; border-radius: 17px;
-    display: grid; place-items: center; font-weight: 700; letter-spacing: -.02em;
-    color: #fff; background: linear-gradient(135deg, #3b82f6, #1d4ed8);
-    box-shadow: 0 10px 24px rgba(37, 99, 235, .38);
-  }
+  .logo { width: 88px; height: 88px; margin: 0 auto 8px; }
+  .logo svg { display: block; width: 100%; height: 100%; }
   .badge {
     width: 54px; height: 54px; margin: 0 auto 16px; border-radius: 50%;
     display: grid; place-items: center; font-size: 26px; font-weight: 700;
@@ -525,7 +533,7 @@ func writeCallbackPage(w http.ResponseWriter, status int, title, message string,
 </head>
 <body>
   <main class="card">
-    <div class="logo">G2</div>
+    <div class="logo" aria-hidden="true">{{LOGO}}</div>
     <div class="badge {{BADGE_CLASS}}" aria-hidden="true">{{BADGE_ICON}}</div>
     <h1>{{TITLE}}</h1>
     <p>{{MESSAGE}}</p>
@@ -540,6 +548,8 @@ func writeCallbackPage(w http.ResponseWriter, status int, title, message string,
 		"{{MESSAGE}}", html.EscapeString(message),
 		"{{BADGE_CLASS}}", badgeClass,
 		"{{BADGE_ICON}}", badgeIcon,
+		"{{LOGO}}", logoMarkup,
+		"{{FAVICON}}", logoFavicon,
 	).Replace(page)
 	_, _ = fmt.Fprint(w, page)
 }

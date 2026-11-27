@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- Variante para tamaños chicos (16 y 20 px): mismo arte que el SVG
+       principal, pero sin sombra suave y con trazos más gruesos, porque la
+       sombra agrega gris y los trazos finos se pierden al reducir. -->
+  <defs>
+    <linearGradient id="arrowTrans" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#0284C7"/>
+      <stop offset="100%" stop-color="#10B981"/>
+    </linearGradient>
+  </defs>
+
+  <g transform="translate(256,256) scale(1.18) translate(-256,-256)">
+    <path d="M 98 134 H 208 L 252 178 V 358 A 16 16 0 0 1 236 374 H 98 A 16 16 0 0 1 82 358 V 150 A 16 16 0 0 1 98 134 Z" fill="#FFFFFF" stroke="#334155" stroke-width="16" stroke-linejoin="round"/>
+    <path d="M 208 134 V 166 A 12 12 0 0 0 220 178 H 252 Z" fill="#CBD5E1" stroke="#334155" stroke-width="13" stroke-linejoin="round"/>
+
+    <rect x="114" y="216" width="106" height="16" rx="8" fill="#2563EB"/>
+    <rect x="114" y="252" width="106" height="16" rx="8" fill="#16A34A"/>
+    <rect x="114" y="288" width="76" height="16" rx="8" fill="#EA580C"/>
+
+    <path d="M 218 144 Q 282 94 342 150" fill="none" stroke="url(#arrowTrans)" stroke-width="30" stroke-linecap="round"/>
+    <path d="M 314 152 L 346 152 L 344 120" fill="none" stroke="#10B981" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <path d="M 330 208 L 370 208 L 286 352 L 266 318 Z" fill="#10B981"/>
+    <path d="M 330 208 L 370 208 L 434 318 L 394 318 Z" fill="#FBBF24"/>
+    <path d="M 306 318 L 434 318 L 414 352 L 286 352 Z" fill="#3B82F6"/>
+  </g>
+</svg>

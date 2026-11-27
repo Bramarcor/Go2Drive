@@ -99,6 +99,20 @@ func TokenPath(dataDir string) string {
 	return filepath.Join(dataDir, "token.json")
 }
 
+// IconPath returns the path to the application icon (.ico) written inside the
+// data directory. Registry entries and toasts point at this file instead of the
+// executable, so the icon never depends on the binary's resource index, on the
+// executable location, or on the build having embedded the .syso.
+func IconPath(dataDir string) string {
+	return filepath.Join(dataDir, "app.ico")
+}
+
+// IconsDir returns the directory that holds the per-file-type icons used by the
+// shell associations (docx/xlsx/pptx/generic).
+func IconsDir(dataDir string) string {
+	return filepath.Join(dataDir, "icons")
+}
+
 // Load reads config.json from path. If the file does not exist, it creates one
 // with DefaultConfig() and returns those defaults.
 func Load(path string) (*Config, error) {

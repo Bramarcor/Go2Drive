@@ -197,11 +197,33 @@ tasks:
     sources:
       - "appicon.png"
       - "appicon.icon"
+      - "icon-work/tray-small.svg"
     generates:
       - "darwin/icons.icns"
       - "windows/icon.ico"
     cmds:
-      - wails3 generate icons -input appicon.png -macfilename darwin/icons.icns -windowsfilename windows/icon.ico -iconcomposerinput appicon.icon -macassetdir darwin
+      # `-sizes` agrega 20/24/40 además de los tamaños por defecto. Windows elige
+      # el frame del System Tray según el DPI (16 @100%, 20 @125%, 24 @150%,
+      # 32 @200%); sin ellos el ícono se reescala y se ve borroso.
+      - wails3 generate icons -input appicon.png -sizes 256,128,64,48,40,32,24,20,16 -macfilename darwin/icons.icns -windowsfilename windows/icon.ico -iconcomposerinput appicon.icon -macassetdir darwin
+      # Los frames de 16/20 px se re-renderizan desde una variante con trazos
+      # más gruesos y sin sombra, para que se lean en el tray.
+      - node icon-work/patch-small-frames.js windows/icon.ico icon-work/tray-small.svg
+
+  generate:filetype-icons:
+    summary: Generates the per-family .ico assets (Word/Excel/PowerPoint/generic) from build/filetype-icons/*.svg
+    run: once
+    dir: build
+    sources:
+      - "filetype-icons/*.svg"
+      - "icon-work/make-ico.js"
+    generates:
+      - "../internal/fileicons/assets/*.ico"
+    cmds:
+      - node icon-work/make-ico.js filetype-icons/docx.svg ../internal/fileicons/assets/docx.ico
+      - node icon-work/make-ico.js filetype-icons/xlsx.svg ../internal/fileicons/assets/xlsx.ico
+      - node icon-work/make-ico.js filetype-icons/pptx.svg ../internal/fileicons/assets/pptx.ico
+      - node icon-work/make-ico.js filetype-icons/Generic.svg ../internal/fileicons/assets/generic.ico
 
   dev:frontend:
     summary: Runs the frontend in development mode

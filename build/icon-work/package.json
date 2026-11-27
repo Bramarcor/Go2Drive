@@ -1,0 +1,11 @@
+{
+  "name": "go2drive-icon-work",
+  "private": true,
+  "description": "Rasteriza los SVG de origen a los PNG que consume wails3 generate icons",
+  "scripts": {
+    "render": "node render.js"
+  },
+  "dependencies": {
+    "@resvg/resvg-js": "^2.6.2"
+  }
+}

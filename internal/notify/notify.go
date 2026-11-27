@@ -11,7 +11,6 @@ import (
 	"io"
 	"log/slog"
 	"os"
-	"path/filepath"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -19,6 +18,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/services/notifications"
 
+	"go2drive/internal/config"
 	"go2drive/internal/win32"
 )
 
@@ -56,7 +56,7 @@ func New(dataDir string, icon []byte, logger *slog.Logger) (*Notifier, error) {
 		logger = slog.New(slog.NewTextHandler(io.Discard, nil))
 	}
 
-	iconPath := filepath.Join(dataDir, "app.ico")
+	iconPath := config.IconPath(dataDir)
 	if len(icon) > 0 {
 		if err := os.WriteFile(iconPath, icon, 0o644); err != nil {
 			return nil, fmt.Errorf("write app icon: %w", err)

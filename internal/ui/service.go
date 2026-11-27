@@ -21,6 +21,7 @@ import (
 	"go2drive/internal/browser"
 	"go2drive/internal/config"
 	"go2drive/internal/db"
+	"go2drive/internal/fileicons"
 	"go2drive/internal/processor"
 	"go2drive/internal/tray"
 	"go2drive/internal/win32"
@@ -143,33 +144,80 @@ func (s *Service) SaveConfig(in config.Config) error {
 		s.authMgr.UpdateCredentials(normalized.CustomClientID, normalized.CustomClientSecret)
 	}
 
-	if err := ApplyWindowsIntegration(normalized); err != nil {
+	if err := ApplyWindowsIntegration(normalized, s.dataDir); err != nil {
 		s.logger.Warn("Windows integration partially failed", "error", err)
 	}
 	s.emit("config:updated", normalized)
 	return nil
 }
 
-// ApplyWindowsIntegration syncs the HKCU integration entries with cfg.
-func ApplyWindowsIntegration(cfg config.Config) error {
+// ApplyWindowsIntegration syncs the HKCU integration entries with cfg. dataDir
+// holds the .ico files the shell associations point at.
+func ApplyWindowsIntegration(cfg config.Config, dataDir string) error {
 	exePath, err := os.Executable()
 	if err != nil {
 		return fmt.Errorf("resolve executable path: %w", err)
 	}
+
 	var errs []error
+
+	appIconPath := ""
+	if dataDir != "" {
+		appIconPath = config.IconPath(dataDir)
+		if _, statErr := os.Stat(appIconPath); statErr != nil {
+			appIconPath = ""
+		}
+	}
+
+	// Materialize the per-family file icons. If this fails every association
+	// falls back to the application icon, which still renders correctly.
+	iconPaths := map[string]string{}
+	if dataDir != "" {
+		paths, writeErr := fileicons.WriteAll(config.IconsDir(dataDir))
+		if writeErr != nil {
+			errs = append(errs, writeErr)
+		} else {
+			iconPaths = paths
+		}
+	}
+
 	if err := win32.SetStartWithWindows(exePath, cfg.StartWithWindows); err != nil {
 		errs = append(errs, err)
 	}
-	if err := win32.SetContextMenu(exePath, cfg.ContextMenuEnabled, cfg.EnabledExtensions); err != nil {
+	if err := win32.SetContextMenu(exePath, appIconPath, cfg.ContextMenuEnabled, cfg.EnabledExtensions); err != nil {
 		errs = append(errs, err)
 	}
-	if err := win32.SetSendToShortcut(exePath, cfg.SendToShortcutEnabled); err != nil {
+	if err := win32.SetSendToShortcut(exePath, appIconPath, cfg.SendToShortcutEnabled); err != nil {
 		errs = append(errs, err)
 	}
-	if err := win32.RegisterDefaultApp(exePath, cfg.EnabledExtensions); err != nil {
+	associations := buildAssociations(cfg.EnabledExtensions, iconPaths, appIconPath)
+	if err := win32.RegisterDefaultApp(exePath, appIconPath, associations); err != nil {
 		errs = append(errs, err)
 	}
+	// Explorer and Settings cache file-type icons aggressively. Without this
+	// the newly registered DefaultIcon is not painted until the next sign-in.
+	win32.NotifyShellAssociationsChanged()
 	return errors.Join(errs...)
+}
+
+// buildAssociations maps every enabled extension to the ProgID and icon of its
+// file family.
+func buildAssociations(extensions []string, iconPaths map[string]string, fallbackIcon string) []win32.FileAssociation {
+	associations := make([]win32.FileAssociation, 0, len(extensions))
+	for _, ext := range extensions {
+		icon := fileicons.ForExtension(ext)
+		iconPath := iconPaths[icon.Name]
+		if iconPath == "" {
+			iconPath = fallbackIcon
+		}
+		associations = append(associations, win32.FileAssociation{
+			Extension:   ext,
+			ProgID:      icon.ProgID,
+			Description: icon.Description,
+			IconPath:    iconPath,
+		})
+	}
+	return associations
 }
 
 // GetAuthStatus reports the current account and interception state.
