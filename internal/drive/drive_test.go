@@ -343,6 +343,104 @@ func TestCreateFileConversionFallbackOn400(t *testing.T) {
 	}
 }
 
+func TestProcessFileSingleFileModeTrashesPrevious(t *testing.T) {
+	dir := t.TempDir()
+	filePath := filepath.Join(dir, "nuevo.xlsx")
+	if err := os.WriteFile(filePath, []byte("xlsx bytes"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	var createCalls atomic.Int32
+	var trashedMu sync.Mutex
+	var trashedIDs []string
+	var uploadBody string
+
+	httpClient := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		q := r.URL.Query().Get("q")
+		switch {
+		case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/files/root1"):
+			return jsonResponse(http.StatusOK, map[string]any{"id": "root1", "trashed": false}), nil
+		case r.Method == http.MethodGet && strings.Contains(q, "name='Archivo actual'"):
+			return jsonResponse(http.StatusOK, map[string]any{
+				"files": []any{map[string]any{"id": "single-folder"}},
+			}), nil
+		case r.Method == http.MethodGet && strings.Contains(q, "'single-folder' in parents"):
+			return jsonResponse(http.StatusOK, map[string]any{
+				"files": []any{
+					map[string]any{"id": "old1", "name": "viejo.docx"},
+					map[string]any{"id": "old2", "name": "viejo.pptx"},
+				},
+			}), nil
+		case r.Method == http.MethodPost && strings.Contains(r.URL.Path, "/files"):
+			body, _ := io.ReadAll(r.Body)
+			uploadBody = string(body)
+			createCalls.Add(1)
+			return jsonResponse(http.StatusOK, map[string]any{
+				"id":          "new-id",
+				"webViewLink": "https://drive.google.com/file/d/new-id/view",
+			}), nil
+		case (r.Method == http.MethodPatch || r.Method == http.MethodPut) && strings.Contains(r.URL.Path, "/files/"):
+			id := r.URL.Path[strings.LastIndex(r.URL.Path, "/")+1:]
+			trashedMu.Lock()
+			trashedIDs = append(trashedIDs, id)
+			trashedMu.Unlock()
+			return jsonResponse(http.StatusOK, map[string]any{"id": id, "trashed": true}), nil
+		default:
+			return jsonResponse(http.StatusNotFound, map[string]any{}), nil
+		}
+	})}
+
+	driveSvc, err := gapi.NewService(context.Background(), option.WithHTTPClient(httpClient))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	cfg := config.DefaultConfig()
+	cfg.SingleFileMode = true
+	cfg.RootFolderID = "root1"
+	// These must be ignored in single-file mode.
+	cfg.OverwriteModifiedFiles = true
+	cfg.DateSubfoldersEnabled = true
+
+	client := NewClient(nil, nil, cfg, "", nil)
+	client.connectivityCheck = func() error { return nil }
+	client.driveServiceFn = func(context.Context) (*gapi.Service, error) { return driveSvc, nil }
+
+	res, err := client.ProcessFile(context.Background(), filePath)
+	if err != nil {
+		t.Fatalf("ProcessFile single-file mode failed: %v", err)
+	}
+	if res.DriveFileID != "new-id" {
+		t.Fatalf("unexpected upload result: %+v", res)
+	}
+	if createCalls.Load() != 1 {
+		t.Fatalf("expected exactly one upload, got %d", createCalls.Load())
+	}
+	if !strings.Contains(uploadBody, "single-folder") {
+		t.Fatal("expected the new file to be created inside the single-file subfolder")
+	}
+	if !strings.Contains(uploadBody, "nuevo.xlsx") {
+		t.Fatal("expected the upload metadata to contain the file name")
+	}
+
+	trashedMu.Lock()
+	defer trashedMu.Unlock()
+	if len(trashedIDs) != 2 {
+		t.Fatalf("expected the two previous files to be trashed, got %v", trashedIDs)
+	}
+	for _, id := range []string{"old1", "old2"} {
+		found := false
+		for _, got := range trashedIDs {
+			if got == id {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatalf("expected %q to be trashed, got %v", id, trashedIDs)
+		}
+	}
+}
+
 func TestUploadThresholdMultipartVsResumable(t *testing.T) {
 	small := googleapi.ProcessMediaOptions(mediaOptionsForUpload(".docx", 1024))
 	if small.ChunkSize != 0 {

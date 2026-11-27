@@ -39,6 +39,8 @@ type PostAction struct {
 	// Notify sends a generic toast notification (fallback when the specific
 	// callbacks below are not configured).
 	Notify func(title, message string)
+	// NotifyInfo sends a neutral informational toast (no action buttons).
+	NotifyInfo func(title, message string)
 	// NotifyProgress is invoked when a file starts uploading.
 	NotifyProgress func(fileName string)
 	// NotifySuccess is invoked after a successful upload or cache hit.
@@ -70,6 +72,9 @@ type Queue struct {
 	cancel context.CancelFunc
 	ctx    context.Context
 
+	// singleSlot guarantees at most one single-file-mode upload at a time.
+	singleSlot chan struct{}
+
 	// Holds open file handles for jobs deferred during OAuth onboarding.
 	heldMu    sync.Mutex
 	heldFiles map[string]*os.File
@@ -97,6 +102,7 @@ func NewQueue(authMgr *auth.Manager, driveClient *drive.Client, cfg *config.Conf
 		cancel:      cancel,
 		ctx:         ctx,
 		heldFiles:   make(map[string]*os.File),
+		singleSlot:  make(chan struct{}, 1),
 	}
 	if driveClient != nil {
 		q.processFn = driveClient.ProcessFile
@@ -253,6 +259,34 @@ func (q *Queue) notifyError(title, message, filePath string, retryable bool) {
 	}
 }
 
+func (q *Queue) notifyInfo(title, message string) {
+	if q.post.NotifyInfo != nil {
+		q.post.NotifyInfo(title, message)
+		return
+	}
+	if q.post.Notify != nil {
+		q.post.Notify(title, message)
+	}
+}
+
+// tryAcquireSingleSlot reserves the single-file-mode upload slot. It returns
+// false when another single-file upload is already in progress.
+func (q *Queue) tryAcquireSingleSlot() bool {
+	select {
+	case q.singleSlot <- struct{}{}:
+		return true
+	default:
+		return false
+	}
+}
+
+func (q *Queue) releaseSingleSlot() {
+	select {
+	case <-q.singleSlot:
+	default:
+	}
+}
+
 func (q *Queue) isExtEnabled(ext string) bool {
 	cfg := q.snapshotConfig()
 	for _, e := range cfg.EnabledExtensions {
@@ -333,6 +367,21 @@ func (q *Queue) processOne(job fileJob, workerID int) {
 	if q.processFn == nil {
 		q.logger.Error("processor: processFn not configured", "path", filePath)
 		return
+	}
+
+	// Single-file mode: at most one upload at a time. A file opened while
+	// another upload is running is dropped with a visible notice instead of
+	// racing to replace the previous Drive copy mid-upload.
+	modeCfg := q.snapshotConfig()
+	if modeCfg.SingleFileMode {
+		if !q.tryAcquireSingleSlot() {
+			q.logger.Info("processor: single-file mode busy, dropping file", "path", filePath)
+			q.notifyInfo("Modo archivo único",
+				fmt.Sprintf("Ya se está subiendo otro archivo; se ignoró %s. Esperá a que termine y volvé a abrirlo.",
+					filepath.Base(filePath)))
+			return
+		}
+		defer q.releaseSingleSlot()
 	}
 
 	result, err := q.processFn(q.ctx, filePath)

@@ -30,6 +30,9 @@ const dateEnabled = $<HTMLInputElement>("date-subfolders-enabled");
 const dateMode = $<HTMLSelectElement>("date-subfolder-mode");
 const dateModeField = $("date-mode-field");
 const autoLegacy = $<HTMLInputElement>("auto-convert-legacy");
+const singleFileMode = $<HTMLInputElement>("single-file-mode");
+const singleFileFolderName = $<HTMLInputElement>("single-file-folder-name");
+const singleFileFolderField = $("single-file-folder-field");
 const copyLink = $<HTMLInputElement>("copy-link");
 const trashLocal = $<HTMLInputElement>("trash-local");
 const startWithWindows = $<HTMLInputElement>("start-with-windows");
@@ -97,6 +100,7 @@ async function init(): Promise<void> {
   writeConfigToForm();
   bindEvents();
   updateDateModeState();
+  updateSingleFileModeState();
   await refreshAuth();
 
   Events.On("auth:changed", () => {
@@ -121,6 +125,11 @@ function bindEvents(): void {
   });
   dateMode.addEventListener("change", scheduleSave);
   autoLegacy.addEventListener("change", scheduleSave);
+  singleFileMode.addEventListener("change", () => {
+    updateSingleFileModeState();
+    scheduleSave();
+  });
+  singleFileFolderName.addEventListener("input", scheduleSave);
   copyLink.addEventListener("change", scheduleSave);
   trashLocal.addEventListener("change", scheduleSave);
   startWithWindows.addEventListener("change", scheduleSave);
@@ -168,6 +177,8 @@ function writeConfigToForm(): void {
   });
 
   autoLegacy.checked = cfg.auto_convert_legacy_formats;
+  singleFileMode.checked = cfg.single_file_mode;
+  singleFileFolderName.value = cfg.single_file_folder_name ?? "Archivo actual";
   copyLink.checked = cfg.copy_link_to_clipboard;
   trashLocal.checked = cfg.trash_local_after_upload;
 
@@ -194,6 +205,8 @@ function readFormIntoConfig(): void {
   const convert = document.querySelector<HTMLInputElement>('input[name="convert-mode"]:checked');
   cfg.convert_to_google_format = convert?.value === "google";
   cfg.auto_convert_legacy_formats = autoLegacy.checked;
+  cfg.single_file_mode = singleFileMode.checked;
+  cfg.single_file_folder_name = singleFileFolderName.value.trim();
 
   const overwrite = document.querySelector<HTMLInputElement>('input[name="overwrite-mode"]:checked');
   cfg.overwrite_modified_files = overwrite?.value === "overwrite";
@@ -213,6 +226,10 @@ function readFormIntoConfig(): void {
 
 function updateDateModeState(): void {
   dateModeField.classList.toggle("is-disabled", !dateEnabled.checked);
+}
+
+function updateSingleFileModeState(): void {
+  singleFileFolderField.classList.toggle("is-disabled", !singleFileMode.checked);
 }
 
 function buildExtensions(): void {

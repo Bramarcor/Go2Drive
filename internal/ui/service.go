@@ -418,6 +418,16 @@ func normalizeConfig(in config.Config) config.Config {
 		out.RootFolderName = config.DefaultConfig().RootFolderName
 	}
 
+	out.SingleFileFolderName = strings.TrimSpace(out.SingleFileFolderName)
+	out.SingleFileFolderName = strings.NewReplacer("/", "-", "\\", "-").Replace(out.SingleFileFolderName)
+	out.SingleFileFolderName = strings.TrimSpace(out.SingleFileFolderName)
+	if out.SingleFileFolderName == "" {
+		out.SingleFileFolderName = config.DefaultSingleFileFolderName
+	}
+	if runes := []rune(out.SingleFileFolderName); len(runes) > 120 {
+		out.SingleFileFolderName = strings.TrimSpace(string(runes[:120]))
+	}
+
 	switch out.DateSubfolderMode {
 	case "daily", "weekly", "monthly":
 	default:

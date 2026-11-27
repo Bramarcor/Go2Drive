@@ -121,6 +121,18 @@ func (n *Notifier) Progress(fileName string) error {
 	})
 }
 
+// Info shows a plain informational toast without action buttons.
+func (n *Notifier) Info(title, message string) error {
+	if n == nil || n.svc == nil {
+		return nil
+	}
+	return n.send(notifications.NotificationOptions{
+		ID:    n.nextID("info"),
+		Title: title,
+		Body:  message,
+	})
+}
+
 // Success shows the "Listo: archivo" toast with a "Copiar enlace" action.
 func (n *Notifier) Success(fileName, webViewLink string) error {
 	if n == nil || n.svc == nil {

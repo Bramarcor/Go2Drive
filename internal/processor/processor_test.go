@@ -173,3 +173,75 @@ func TestOnboardingQueuesFileUntilLogin(t *testing.T) {
 		t.Fatalf("expected %q in pending queue, got %v", docPath, pending)
 	}
 }
+
+func TestSingleFileModeDropsConcurrentUploads(t *testing.T) {
+	dir := t.TempDir()
+	first := filepath.Join(dir, "primero.docx")
+	second := filepath.Join(dir, "segundo.docx")
+	for _, p := range []string{first, second} {
+		if err := os.WriteFile(p, []byte("document bytes"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	cfg := config.DefaultConfig()
+	cfg.SingleFileMode = true
+
+	started := make(chan struct{}, 1)
+	release := make(chan struct{})
+	var processed atomic.Int32
+	var infoCalls atomic.Int32
+	notified := make(chan string, 2)
+
+	q := NewQueue(nil, nil, cfg, nil, PostAction{
+		NotifyInfo: func(_, message string) {
+			infoCalls.Add(1)
+			notified <- message
+		},
+	})
+	defer q.Close()
+
+	q.processFn = func(_ context.Context, p string) (*drive.UploadResult, error) {
+		processed.Add(1)
+		if p == first {
+			started <- struct{}{}
+			<-release
+		}
+		return &drive.UploadResult{DriveFileID: "id", WebViewLink: "https://drive.google.com/file/d/id/view"}, nil
+	}
+
+	if err := q.AcquireAndEnqueue(first); err != nil {
+		t.Fatalf("AcquireAndEnqueue(first): %v", err)
+	}
+	select {
+	case <-started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("first upload did not start")
+	}
+
+	if err := q.AcquireAndEnqueue(second); err != nil {
+		t.Fatalf("AcquireAndEnqueue(second): %v", err)
+	}
+
+	select {
+	case <-notified:
+	case <-time.After(2 * time.Second):
+		t.Fatal("expected a notice for the file dropped while the slot was busy")
+	}
+
+	close(release)
+
+	// Give the workers time to pick up any remaining job before asserting.
+	deadline := time.Now().Add(2 * time.Second)
+	for processed.Load() < 1 && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	time.Sleep(100 * time.Millisecond)
+
+	if got := processed.Load(); got != 1 {
+		t.Fatalf("expected only one upload in single-file mode, got %d", got)
+	}
+	if got := infoCalls.Load(); got != 1 {
+		t.Fatalf("expected exactly one informational notice, got %d", got)
+	}
+}

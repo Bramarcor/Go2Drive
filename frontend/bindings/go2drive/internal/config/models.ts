@@ -12,6 +12,8 @@ export interface Config {
     "convert_to_google_format": boolean;
     "auto_convert_legacy_formats": boolean;
     "overwrite_modified_files": boolean;
+    "single_file_mode": boolean;
+    "single_file_folder_name": string;
     "enabled_extensions": string[] | null;
     "browser_binary_path": string;
     "browser_profile_dir": string;

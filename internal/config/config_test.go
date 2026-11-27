@@ -39,6 +39,16 @@ func TestLoadAndSaveAtomic(t *testing.T) {
 	}
 }
 
+func TestDefaultSingleFileConfig(t *testing.T) {
+	cfg := DefaultConfig()
+	if cfg.SingleFileMode {
+		t.Fatal("single_file_mode should default to false")
+	}
+	if cfg.SingleFileFolderName != DefaultSingleFileFolderName {
+		t.Fatalf("unexpected default single-file folder name: %q", cfg.SingleFileFolderName)
+	}
+}
+
 func TestRotatingWriter(t *testing.T) {
 	dir := t.TempDir()
 	logPath := filepath.Join(dir, "app.log")

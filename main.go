@@ -252,6 +252,12 @@ func main() {
 		Notify: func(title, message string) {
 			logger.Info("notification", "title", title, "message", message)
 		},
+		NotifyInfo: func(title, message string) {
+			logger.Info("notification", "title", title, "message", message)
+			if notifier != nil {
+				_ = notifier.Info(title, message)
+			}
+		},
 		NotifyProgress: func(fileName string) {
 			if notifier != nil {
 				_ = notifier.Progress(fileName)

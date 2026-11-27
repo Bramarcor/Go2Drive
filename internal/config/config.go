@@ -10,6 +10,10 @@ import (
 
 const appDirName = "Go2Drive"
 
+// DefaultSingleFileFolderName is the Drive subfolder used by single-file mode
+// when the user has not customized it.
+const DefaultSingleFileFolderName = "Archivo actual"
+
 // SupportedExtensions lists every document extension Go2Drive can intercept
 // (SPEC.md §9.2). It is the canonical list used to register Windows shell
 // integrations and to remove them again during uninstall.
@@ -29,6 +33,8 @@ type Config struct {
 	ConvertToGoogleFormat    bool     `json:"convert_to_google_format"`
 	AutoConvertLegacyFormats bool     `json:"auto_convert_legacy_formats"`
 	OverwriteModifiedFiles   bool     `json:"overwrite_modified_files"`
+	SingleFileMode           bool     `json:"single_file_mode"`
+	SingleFileFolderName     string   `json:"single_file_folder_name"`
 	EnabledExtensions        []string `json:"enabled_extensions"`
 	BrowserBinaryPath        string   `json:"browser_binary_path"`
 	BrowserProfileDir        string   `json:"browser_profile_dir"`
@@ -51,6 +57,8 @@ func DefaultConfig() *Config {
 		ConvertToGoogleFormat:    false,
 		AutoConvertLegacyFormats: true,
 		OverwriteModifiedFiles:   false,
+		SingleFileMode:           false,
+		SingleFileFolderName:     DefaultSingleFileFolderName,
 		EnabledExtensions:        []string{".docx", ".doc", ".xlsx", ".xls", ".pptx", ".ppt"},
 		BrowserBinaryPath:        "",
 		BrowserProfileDir:        "",

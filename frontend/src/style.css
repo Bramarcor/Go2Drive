@@ -393,6 +393,11 @@ select:focus {
   pointer-events: none;
 }
 
+.field.is-disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
 .hint {
   margin: 12px 0 0;
   color: var(--muted);

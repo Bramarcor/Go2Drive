@@ -48,6 +48,7 @@ Todo ocurre en segundo plano. La configuración se abre desde el ícono de la ba
 - **Conversión opcional** a formato Google Docs/Sheets/Slides, con *fallback* automático al formato original si Drive rechaza la conversión por límites de tamaño o complejidad.
 - **Resiliencia:** filtros de archivos temporales (`~$*`, `.tmp`, `.part`, `.crdownload`, 0 bytes), reintentos ante archivos bloqueados, detección de `invalid_grant`, chequeo rápido de conectividad y cola FIFO con 3 workers.
 - **Comportamiento configurable:** sobrescribir o crear copia al reabrir un archivo modificado, copiar el enlace al portapapeles y enviar el original a la Papelera tras subirlo.
+- **Modo archivo único:** mantiene un solo documento en una subcarpeta configurable de Drive y envía el anterior a la papelera de Google Drive. Omite SHA-256 e historial, y solo permite una subida a la vez.
 - **Bandeja del sistema nativa de Wails v3**, con pausa de la interceptación y ventana de configuración creada de forma diferida (bajo consumo en reposo).
 
 ## Estado del proyecto
@@ -217,6 +218,8 @@ Todo se guarda en `%LOCALAPPDATA%\Go2Drive\`:
   "convert_to_google_format": false,
   "auto_convert_legacy_formats": true,
   "overwrite_modified_files": false,
+  "single_file_mode": false,
+  "single_file_folder_name": "Archivo actual",
   "enabled_extensions": [".docx", ".doc", ".xlsx", ".xls", ".pptx", ".ppt"],
   "browser_binary_path": "",
   "browser_profile_dir": "",
@@ -260,6 +263,8 @@ CREATE TABLE IF NOT EXISTS uploaded_files (
 5. **Carpeta destino:** verifica que la carpeta raíz exista y no esté en la papelera (si falta, la recrea) y resuelve la subcarpeta de fecha con `singleflight`.
 6. **Subida:** multipart (< 5 MB) o resumable (≥ 5 MB), con conversión opcional y *fallback* al formato original si Drive rechaza la conversión.
 7. **Post-acciones:** abre la URL con `?authuser=<email>`, copia el enlace al portapapeles y/o mueve el original a la Papelera, según la configuración.
+
+> **Modo archivo único:** cuando `single_file_mode` está activo, los pasos 3, 4 y el registro en `history.db` se omiten. El archivo se sube a `<carpeta raíz>/<single_file_folder_name>`, se listan los archivos previos de esa subcarpeta y se envían a la papelera de Drive después de crear el nuevo. Si ya hay una subida en curso, el archivo recién abierto se descarta con un aviso.
 
 ## Desarrollo y pruebas
 

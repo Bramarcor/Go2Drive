@@ -89,6 +89,9 @@ type Client struct {
 	cfgPath     string
 	logger      *slog.Logger
 	folderGroup singleflight.Group
+	// singleFileMu serializes single-file mode uploads so at most one
+	// "create + trash previous" cycle runs at a time.
+	singleFileMu sync.Mutex
 
 	// Injectable dependencies for testing.
 	connectivityCheck func() error
@@ -167,6 +170,11 @@ type UploadResult struct {
 
 // ProcessFile handles the full upload lifecycle for a single file per SPEC.md §5.
 func (c *Client) ProcessFile(ctx context.Context, filePath string) (*UploadResult, error) {
+	cfg := c.snapshotConfig()
+	if cfg.SingleFileMode {
+		return c.processSingleFile(ctx, filePath, &cfg)
+	}
+
 	// Step 1: Compute SHA-256 and resolve account email.
 	hash, fileSize, err := HashFile(filePath)
 	if err != nil {
@@ -214,8 +222,6 @@ func (c *Client) ProcessFile(ctx context.Context, filePath string) (*UploadResul
 	if err != nil {
 		return nil, fmt.Errorf("create drive service: %w", err)
 	}
-
-	cfg := c.snapshotConfig()
 
 	// Step 5: Resolve target folder (with singleflight).
 	targetFolderID, err := c.resolveTargetFolder(ctx, srv, accountEmail, &cfg)
@@ -270,6 +276,145 @@ func (c *Client) ProcessFile(ctx context.Context, filePath string) (*UploadResul
 	}
 
 	return result, nil
+}
+
+// processSingleFile implements single-file mode: every opened document is
+// uploaded to a dedicated subfolder inside the root folder, and the previous
+// file in that subfolder is sent to the Google Drive trash. SHA-256 hashing
+// and every SQLite read/write are intentionally skipped (SPEC.md §5).
+func (c *Client) processSingleFile(ctx context.Context, filePath string, cfg *config.Config) (*UploadResult, error) {
+	info, err := os.Stat(filePath)
+	if err != nil {
+		return nil, fmt.Errorf("stat file for single-file mode: %w", err)
+	}
+	if info.IsDir() {
+		return nil, fmt.Errorf("cannot upload directory %q", filePath)
+	}
+
+	fileName := filepath.Base(filePath)
+	ext := strings.ToLower(filepath.Ext(filePath))
+
+	// Fast connectivity check before invoking Google APIs.
+	if c.connectivityCheck != nil {
+		if err := c.connectivityCheck(); err != nil {
+			return nil, err
+		}
+	}
+
+	if c.driveServiceFn == nil {
+		return nil, errors.New("drive service provider not configured")
+	}
+	srv, err := c.driveServiceFn(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("create drive service: %w", err)
+	}
+
+	accountEmail := ""
+	if c.authMgr != nil {
+		accountEmail = c.authMgr.AccountEmail()
+	}
+
+	rootID, err := c.ensureRootFolder(ctx, srv, accountEmail, cfg.RootFolderName, cfg.RootFolderID)
+	if err != nil {
+		return nil, fmt.Errorf("resolve target folder: %w", err)
+	}
+
+	folderName := strings.TrimSpace(cfg.SingleFileFolderName)
+	if folderName == "" {
+		folderName = config.DefaultSingleFileFolderName
+	}
+	folderID, err := c.ensureSingleFileFolder(ctx, srv, accountEmail, rootID, folderName)
+	if err != nil {
+		return nil, err
+	}
+
+	// Only one create+trash cycle may run at a time, even with several workers.
+	c.singleFileMu.Lock()
+	defer c.singleFileMu.Unlock()
+
+	previous, listErr := c.listFolderFiles(ctx, srv, folderID)
+	if listErr != nil {
+		// Keep going: the new upload is still useful even if cleanup fails.
+		c.logger.Error("single-file mode: list previous files failed", "folder", folderName, "error", listErr)
+	}
+
+	result, err := c.createFile(ctx, srv, filePath, fileName, ext, info.Size(), folderID, ShouldConvert(ext, cfg))
+	if err != nil {
+		return nil, err
+	}
+
+	for _, f := range previous {
+		if f.Id == result.DriveFileID {
+			continue
+		}
+		if trashErr := c.trashDriveFile(ctx, srv, f.Id); trashErr != nil {
+			c.logger.Error("single-file mode: trash previous file failed",
+				"fileID", f.Id, "name", f.Name, "error", trashErr)
+			continue
+		}
+		c.logger.Info("single-file mode: previous file sent to Drive trash",
+			"fileID", f.Id, "name", f.Name)
+	}
+
+	return result, nil
+}
+
+// ensureSingleFileFolder resolves (or creates) the dedicated single-file
+// subfolder under the root folder, protected with singleflight.
+func (c *Client) ensureSingleFileFolder(ctx context.Context, srv *drive.Service, accountEmail, rootID, name string) (string, error) {
+	key := accountEmail + ":single-file:" + rootID + "/" + name
+	result, err, _ := c.folderGroup.Do(key, func() (interface{}, error) {
+		return c.findOrCreateFolder(ctx, srv, name, rootID)
+	})
+	if err != nil {
+		return "", fmt.Errorf("resolve single-file folder %q: %w", name, err)
+	}
+	return result.(string), nil
+}
+
+// listFolderFiles returns every non-folder file directly inside folderID.
+func (c *Client) listFolderFiles(ctx context.Context, srv *drive.Service, folderID string) ([]*drive.File, error) {
+	q := fmt.Sprintf("'%s' in parents and trashed=false and mimeType != 'application/vnd.google-apps.folder'",
+		escapeDriveQuery(folderID))
+
+	var files []*drive.File
+	pageToken := ""
+	for {
+		call := srv.Files.List().
+			Q(q).
+			Fields("nextPageToken, files(id, name)").
+			PageSize(100).
+			Context(ctx)
+		if pageToken != "" {
+			call = call.PageToken(pageToken)
+		}
+		list, err := call.Do()
+		if err != nil {
+			return nil, fmt.Errorf("list folder %q: %w", folderID, err)
+		}
+		files = append(files, list.Files...)
+		if list.NextPageToken == "" {
+			break
+		}
+		pageToken = list.NextPageToken
+	}
+	return files, nil
+}
+
+// trashDriveFile moves a Drive file to the trash (recoverable), unlike
+// files.Delete which removes it permanently.
+func (c *Client) trashDriveFile(ctx context.Context, srv *drive.Service, fileID string) error {
+	if fileID == "" {
+		return nil
+	}
+	_, err := srv.Files.Update(fileID, &drive.File{Trashed: true}).
+		Fields("id, trashed").
+		Context(ctx).
+		Do()
+	if err != nil {
+		return fmt.Errorf("trash drive file %q: %w", fileID, err)
+	}
+	return nil
 }
 
 // ShouldConvert decides whether to upload with conversion to Google Workspace format based on config.

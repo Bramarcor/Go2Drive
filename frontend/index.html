@@ -122,6 +122,31 @@
         </header>
 
         <div class="card">
+          <span class="group-title">Modo archivo único</span>
+          <div class="setting">
+            <div class="setting-text">
+              <span class="setting-title">Mantener un solo archivo en Drive</span>
+              <span class="setting-desc">
+                Sube cada documento a una subcarpeta dedicada de la carpeta raíz y envía a la papelera de
+                Google Drive el archivo anterior. No usa historial ni detección de duplicados.
+              </span>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="single-file-mode" />
+              <span class="switch-track" aria-hidden="true"></span>
+            </label>
+          </div>
+          <label class="field is-disabled" id="single-file-folder-field">
+            <span class="field-label">Nombre de la subcarpeta</span>
+            <input type="text" id="single-file-folder-name" placeholder="Archivo actual" autocomplete="off" />
+            <span class="field-help">
+              Si ya existe una carpeta con ese nombre y contiene archivos, esos archivos se enviarán a la
+              papelera de Drive. Mientras haya una subida en curso, los demás archivos se ignoran con un aviso.
+            </span>
+          </label>
+        </div>
+
+        <div class="card">
           <span class="group-title">Formato de subida</span>
           <label class="radio">
             <input type="radio" name="convert-mode" value="original" />

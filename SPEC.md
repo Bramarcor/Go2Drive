@@ -96,6 +96,16 @@ Al recibir una ruta válida por el *Named Pipe*:
    * Si `copy_link_to_clipboard` está activo, copia el `webViewLink` limpio al portapapeles de Windows.
    * Si `trash_local_after_upload` está activo, envía el archivo local a la Papelera de reciclaje mediante Win32 `SHFileOperationW` (`FO_DELETE` + `FOF_ALLOWUNDO` + `FOF_NOCONFIRMATION`).
 
+### 5.1. Modo archivo único (`single_file_mode`)
+
+Cuando `single_file_mode` está activo, el flujo cambia para mantener **un solo archivo** en Drive:
+
+1. Se omiten por completo el cálculo de `SHA-256`, la búsqueda en caché y toda lectura/escritura en `history.db` (incluido el submenú *Últimos archivos* del System Tray).
+2. El destino es siempre la subcarpeta `<root_folder_name>/<single_file_folder_name>` (`single_file_folder_name` por defecto `Archivo actual`). No se aplican `date_subfolders_enabled` ni `overwrite_modified_files`.
+3. Antes de subir se listan los archivos de esa subcarpeta; tras crear el archivo nuevo, los anteriores se envían a la **papelera de Google Drive** (`files.update` con `trashed=true`), no se borran definitivamente.
+4. Solo se permite una subida simultánea en este modo: si se abre otro archivo mientras hay una subida en curso, se descarta y se muestra el aviso *"Modo archivo único: ya se está subiendo otro archivo"*.
+5. El resto de las post-acciones (apertura en el navegador, copiar enlace, papelera local) se mantienen.
+
 ---
 
 ## 6. Almacenamiento Local (`%LOCALAPPDATA%\Go2Drive\`)
@@ -140,6 +150,8 @@ CREATE INDEX IF NOT EXISTS idx_uploaded_at ON uploaded_files(uploaded_at DESC);
   "convert_to_google_format": false,
   "auto_convert_legacy_formats": true,
   "overwrite_modified_files": false,
+  "single_file_mode": false,
+  "single_file_folder_name": "Archivo actual",
   "enabled_extensions": [".docx", ".doc", ".xlsx", ".xls", ".pptx", ".ppt"],
   "browser_binary_path": "",
   "browser_profile_dir": "",
@@ -189,6 +201,7 @@ Todas las modificaciones del sistema se realizan exclusivamente bajo `HKCU` (sin
 1. **Cuenta:** Estado de sesión, `account_email`, botón *Vincular / Cambiar cuenta*, botón *Cerrar sesión* (revoca token y elimina `token.json`).
 2. **Destino en Drive:** Nombre de carpeta raíz, checkbox *Organizar en subcarpetas por fecha* + selector (`Diaria`, `Semanal`, `Mensual`).
 3. **Comportamiento y Formatos:**
+   * Checkbox: *Modo archivo único* + campo editable con el nombre de la subcarpeta (por defecto `Archivo actual`). Mantiene un solo archivo en Drive y envía el anterior a la papelera de Drive; no usa historial ni detección de duplicados.
    * Radio: *Mantener formato original* vs. *Convertir siempre a formato Google*.
    * Checkbox: *Convertir automáticamente formatos antiguos (.doc, .xls, .ppt)*.
    * Radio: *Al volver a abrir un archivo modificado: Crear copia nueva / Sobrescribir en Drive*.
