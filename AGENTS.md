@@ -22,6 +22,8 @@ go2drive/
 │   ├── ui/                     # Servicio Go expuesto al frontend vía application.NewService(...)
 │   ├── tray/                   # System Tray nativo de Wails v3 y menú dinámico
 │   ├── notify/                 # Notificaciones Toast vía servicio oficial de Wails v3 + AUMID
+│   ├── fileicons/              # Iconos .ico por familia (Word/Excel/PowerPoint/genérico)
+│   ├── version/                # Versión canónica de la aplicación (0.1.0)
 │   ├── win32/                  # Mutex, Registro HKCU, SendTo, Papelera (SHFileOperationW), AUMID, portapapeles
 │   └── browser/                # Escáner de perfiles Local State (Chrome/Edge/Brave) y apertura URL
 └── frontend/                   # Vite + TypeScript vanilla (sin framework de UI)
@@ -66,21 +68,28 @@ go2drive/
 * **Manejo explícito de errores:** No ignores errores con `_` en operaciones de red, archivos o registro. Logueá todos los errores con contexto en `%LOCALAPPDATA%\Go2Drive\app.log`.
 * **Escritura atómica de archivos:** Al guardar `config.json` o `token.json`, escribí primero a un archivo `.tmp` en el mismo directorio y luego renombrá (`os.Rename`) para evitar corrupción ante cortes de energía o cierres abruptos.
 
+### 2.6. Versión y Release
+* La versión canónica vive en `internal/version/version.go` (hoy `0.1.0`) y se registra en `app.log` al arrancar el daemon.
+* Al cambiarla, actualizá también `build/config.yml`, `frontend/package.json`, `frontend/package-lock.json`, `build/windows/info.json`, `build/windows/wails.exe.manifest`, los metadatos MSIX/NSIS y los archivos de plataforma que correspondan.
+* No edites la versión solo en el README: el release debe quedar coherente en todos los metadatos.
+* Para un binario distribuible usá `wails3 task build` con `GO2DRIVE_CLIENT_ID` y `GO2DRIVE_CLIENT_SECRET` en `.env` o en el entorno; no uses un `go build -H windowsgui` a secas.
+
 ## 3. Comandos de Verificación y Flujo de Trabajo del Agente
 
 1. **Verificación de compilación y bindings sin bloquear terminal:**
-   * **NUNCA** ejecutes `wails3 dev` ni lances `Go2Drive.exe` en modo *daemon* desde tu herramienta de terminal, ya que quedará corriendo en segundo plano y bloqueará la sesión.
+   * **NUNCA** ejecutes `wails3 dev` ni lances `go2drive.exe` en modo *daemon* desde tu herramienta de terminal, ya que quedará corriendo en segundo plano y bloqueará la sesión.
    * Validá siempre tus cambios ejecutando:
      ```bash
      wails3 generate bindings
      go vet ./...
      go test ./...
-     CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -ldflags="-H windowsgui" -o bin/Go2Drive.exe .
+     CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -ldflags="-H windowsgui" -o bin/go2drive.exe .
      ```
-   * Un build con `-H windowsgui` a secas **no** sirve para repartir: queda con `REPLACE_WITH_CLIENT_ID` y el login devuelve `Error 401: invalid_client`. Para un binario distribuible usá `wails3 task build` con `GO2DRIVE_CLIENT_ID` y `GO2DRIVE_CLIENT_SECRET` exportadas (ver README §Distribuir el binario); `internal/auth.StartLoginFlow` falla con `ErrMissingCredentials` en vez de abrir el navegador cuando faltan.
+   * Un build con `-H windowsgui` a secas **no** sirve para repartir: queda con `REPLACE_WITH_CLIENT_ID` y el login devuelve `Error 401: invalid_client`. Para un binario distribuible usá `wails3 task build` con `GO2DRIVE_CLIENT_ID` y `GO2DRIVE_CLIENT_SECRET` exportadas (ver `README.md`, sección **Build de producción**); `internal/auth.StartLoginFlow` falla con `ErrMissingCredentials` en vez de abrir el navegador cuando faltan.
+   * En Windows, si `wails3 task build` muestra `uname`/`tail` not found y devuelve exit code 1 aunque el `.exe` se haya generado, agregá `C:\Program Files\Git\usr\bin` al `PATH` y reintentá.
 2. **Desarrollo incremental:**
    * Implementá y testeá un paquete de `internal/` a la vez antes de conectarlo a `internal/ui/` y `frontend/`.
-   * Escribí tests unitarios (`*_test.go`) para: cálculo SHA-256 y caché SQLite, lógica de conversión de MIME types, escaneo de perfiles `Local State` y cola concurrente con `singleflight`.
+   * Escribí tests unitarios (`*_test.go`) para: cálculo SHA-256 y caché SQLite, conversión de MIME types, escaneo de perfiles `Local State`, cola concurrente y deduplicación de carpetas con `singleflight`.
 3. **Frontend minimalista:**
    * Mantené `frontend/` como Vite + TypeScript vanilla (sin frameworks de UI): `src/main.ts` y `src/style.css` con variables CSS y soporte claro/oscuro, importando los bindings generados desde `frontend/bindings/`.
-   * Assets estáticos en `frontend/public/`; el build de Vite (`frontend/dist/`) es lo que se embebe en el binario, así que corré `npm run build` (o `task build`) después de tocar el frontend.
+   * Assets estáticos en `frontend/public/`; el build de Vite (`frontend/dist/`) es lo que se embebe en el binario, así que corré `npm run build` (o `wails3 task build`) después de tocar el frontend.

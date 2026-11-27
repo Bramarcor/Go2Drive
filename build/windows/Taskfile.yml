@@ -18,7 +18,7 @@ vars:
   # Export GO2DRIVE_CLIENT_ID / GO2DRIVE_CLIENT_SECRET before building so the
   # resulting .exe works on any machine: the OAuth client identifies the *app*,
   # while every user still signs in with their own Google account.
-  # See README ("Compilación directa con Go" and "Distribuir el binario").
+  # See README ("Compilación directa con Go" and "Build de producción").
   AUTH_LDFLAGS: '{{if .GO2DRIVE_CLIENT_ID}}-X go2drive/internal/auth.defaultClientID={{.GO2DRIVE_CLIENT_ID}} {{end}}{{if .GO2DRIVE_CLIENT_SECRET}}-X go2drive/internal/auth.defaultClientSecret={{.GO2DRIVE_CLIENT_SECRET}} {{end}}'
 
 tasks:
