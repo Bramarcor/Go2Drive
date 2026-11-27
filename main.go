@@ -25,6 +25,7 @@ import (
 	"go2drive/internal/processor"
 	"go2drive/internal/tray"
 	"go2drive/internal/ui"
+	"go2drive/internal/version"
 	"go2drive/internal/win32"
 )
 
@@ -94,6 +95,7 @@ func main() {
 		cfg = config.DefaultConfig()
 	}
 	logger.Info("Go2Drive daemon starting",
+		"version", version.Version,
 		"minimized", minimized,
 		"root_folder", cfg.RootFolderName,
 	)
