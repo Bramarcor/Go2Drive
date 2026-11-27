@@ -361,7 +361,10 @@ async function beginLogin(): Promise<void> {
     await UI.BeginLogin();
   } catch (err) {
     console.error("BeginLogin failed", err);
-    authHint.textContent = "No se pudo iniciar la vinculación. Revisá el log de la app.";
+    const detail = err instanceof Error ? err.message : String(err ?? "");
+    authHint.textContent = detail.includes("credenciales OAuth")
+      ? "Esta compilación no tiene credenciales de Google configuradas. Contactá a quien te pasó Go2Drive."
+      : "No se pudo iniciar la vinculación. Revisá el log de la app.";
   } finally {
     loginBtn.disabled = false;
   }

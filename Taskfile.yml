@@ -1,5 +1,10 @@
 version: '3'
 
+# Credenciales OAuth opcionales para builds distribuibles. Creá un `.env` en la
+# raíz (ignorado por git) con GO2DRIVE_CLIENT_ID y GO2DRIVE_CLIENT_SECRET y
+# `wails3 task build` las embebe en el .exe.
+dotenv: ['.env']
+
 vars:
   APP_NAME: "go2drive"
   BIN_DIR: "bin"

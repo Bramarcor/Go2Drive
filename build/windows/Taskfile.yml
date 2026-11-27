@@ -14,9 +14,19 @@ vars:
   # Docker image for cross-compilation with CGO (used when CGO_ENABLED=1 on non-Windows)
   CROSS_IMAGE: wails-cross
 
+  # Google OAuth credentials embedded into the binary at build time.
+  # Export GO2DRIVE_CLIENT_ID / GO2DRIVE_CLIENT_SECRET before building so the
+  # resulting .exe works on any machine: the OAuth client identifies the *app*,
+  # while every user still signs in with their own Google account.
+  # See README ("Compilación directa con Go" and "Distribuir el binario").
+  AUTH_LDFLAGS: '{{if .GO2DRIVE_CLIENT_ID}}-X go2drive/internal/auth.defaultClientID={{.GO2DRIVE_CLIENT_ID}} {{end}}{{if .GO2DRIVE_CLIENT_SECRET}}-X go2drive/internal/auth.defaultClientSecret={{.GO2DRIVE_CLIENT_SECRET}} {{end}}'
+
 tasks:
   build:
     summary: Builds the application for Windows
+    desc: |
+      Embebe las credenciales OAuth cuando GO2DRIVE_CLIENT_ID y
+      GO2DRIVE_CLIENT_SECRET están definidas en el entorno.
     cmds:
       # Auto-detect CGO: if CGO_ENABLED=1, use Docker; otherwise use native Go cross-compile
       - task: '{{if and (ne OS "windows") (eq .CGO_ENABLED "1")}}build:docker{{else}}build:native{{end}}'
@@ -26,6 +36,7 @@ tasks:
           EXTRA_TAGS: '{{.EXTRA_TAGS}}'
           OBFUSCATED: '{{.OBFUSCATED}}'
           GARBLE_ARGS: '{{.GARBLE_ARGS}}'
+      - task: verify:credentials
     vars:
       # Default to CGO_ENABLED=0 if not explicitly set
       CGO_ENABLED: '{{.CGO_ENABLED | default "0"}}'
@@ -58,7 +69,7 @@ tasks:
       - cmd: rm -f *.syso
         platforms: [linux, darwin]
     vars:
-      BUILD_FLAGS: '{{if eq .DEV "true"}}{{if or .EXTRA_TAGS (eq .OBFUSCATED "true")}}-tags {{if eq .OBFUSCATED "true"}}wails_obfuscated{{if .EXTRA_TAGS}},{{end}}{{end}}{{.EXTRA_TAGS}} {{end}}-buildvcs=false -gcflags=all="-l"{{else}}-tags production{{if eq .OBFUSCATED "true"}},wails_obfuscated{{end}}{{if .EXTRA_TAGS}},{{.EXTRA_TAGS}}{{end}} -trimpath -buildvcs=false -ldflags="-w -s -H windowsgui"{{end}}'
+      BUILD_FLAGS: '{{if eq .DEV "true"}}{{if or .EXTRA_TAGS (eq .OBFUSCATED "true")}}-tags {{if eq .OBFUSCATED "true"}}wails_obfuscated{{if .EXTRA_TAGS}},{{end}}{{end}}{{.EXTRA_TAGS}} {{end}}-buildvcs=false -gcflags=all="-l"{{if .AUTH_LDFLAGS}} -ldflags="{{.AUTH_LDFLAGS}}"{{end}}{{else}}-tags production{{if eq .OBFUSCATED "true"}},wails_obfuscated{{end}}{{if .EXTRA_TAGS}},{{.EXTRA_TAGS}}{{end}} -trimpath -buildvcs=false -ldflags="-w -s -H windowsgui {{.AUTH_LDFLAGS}}"{{end}}'
     env:
       GOOS: windows
       CGO_ENABLED: '{{.CGO_ENABLED | default "0"}}'
@@ -85,7 +96,7 @@ tasks:
       - task: generate:syso
         vars:
           ARCH: '{{.ARCH}}'
-      - docker run --rm -v "{{.ROOT_DIR}}:/app" {{.DOCKER_MOUNTS}} -e APP_NAME="{{.APP_NAME}}" {{if .EXTRA_TAGS}}-e EXTRA_TAGS="{{.EXTRA_TAGS}}"{{end}} {{if eq .OBFUSCATED "true"}}-e OBFUSCATED=true{{end}} {{if .GARBLE_ARGS}}-e GARBLE_ARGS="{{.GARBLE_ARGS}}"{{end}} {{.CROSS_IMAGE}} windows {{.DOCKER_ARCH}}
+      - docker run --rm -v "{{.ROOT_DIR}}:/app" {{.DOCKER_MOUNTS}} -e APP_NAME="{{.APP_NAME}}" {{if .EXTRA_TAGS}}-e EXTRA_TAGS="{{.EXTRA_TAGS}}"{{end}} {{if eq .OBFUSCATED "true"}}-e OBFUSCATED=true{{end}} {{if .GARBLE_ARGS}}-e GARBLE_ARGS="{{.GARBLE_ARGS}}"{{end}} {{if .GO2DRIVE_CLIENT_ID}}-e GO2DRIVE_CLIENT_ID="{{.GO2DRIVE_CLIENT_ID}}"{{end}} {{if .GO2DRIVE_CLIENT_SECRET}}-e GO2DRIVE_CLIENT_SECRET="{{.GO2DRIVE_CLIENT_SECRET}}"{{end}} {{.CROSS_IMAGE}} windows {{.DOCKER_ARCH}}
       - cmd: docker run --rm -v "{{.ROOT_DIR}}:/app" alpine chown -R $(id -u):$(id -g) /app/bin
         platforms: [linux, darwin]
       - rm -f *.syso
@@ -105,6 +116,17 @@ tasks:
     vars:
       FORMAT: '{{.FORMAT | default "nsis"}}'
       INSTALL_SCOPE: '{{.INSTALL_SCOPE | default "machine"}}'
+
+  verify:credentials:
+    summary: Avisa si el build quedó sin credenciales OAuth embebidas
+    internal: true
+    cmds:
+      - cmd: >-
+          {{if .AUTH_LDFLAGS}}echo Credenciales OAuth embebidas en el binario.{{else}}powershell -NoProfile -Command "Write-Warning 'Este build NO lleva credenciales OAuth embebidas - quien lo reciba vera Error 401 invalid_client al loguearse, salvo que cargue custom_client_id/custom_client_secret en config.json. Exporta GO2DRIVE_CLIENT_ID y GO2DRIVE_CLIENT_SECRET y volve a compilar.'"{{end}}
+        platforms: [windows]
+      - cmd: >-
+          {{if .AUTH_LDFLAGS}}echo "Credenciales OAuth embebidas en el binario."{{else}}echo "AVISO - este build NO lleva credenciales OAuth embebidas. El login fallara con Error 401 invalid_client. Exporta GO2DRIVE_CLIENT_ID y GO2DRIVE_CLIENT_SECRET y volve a compilar."{{end}}
+        platforms: [linux, darwin]
 
   generate:syso:
     summary: Generates Windows `.syso` file

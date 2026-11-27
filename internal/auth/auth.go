@@ -35,6 +35,31 @@ var (
 	defaultClientSecret = "REPLACE_WITH_CLIENT_SECRET"
 )
 
+// ErrMissingCredentials is returned when the binary was built without real OAuth
+// credentials and the user did not provide custom ones in config.json. Opening the
+// browser in that state only leads to Google's "Error 401: invalid_client" page.
+var ErrMissingCredentials = errors.New("credenciales OAuth no configuradas: compilá con -X go2drive/internal/auth.defaultClientID/defaultClientSecret o definí custom_client_id/custom_client_secret en config.json")
+
+// isPlaceholder reports whether an embedded/client credential was left unset.
+func isPlaceholder(value string) bool {
+	v := strings.TrimSpace(value)
+	return v == "" || strings.HasPrefix(v, "REPLACE_WITH_")
+}
+
+// resolveCredentials picks the custom credentials when provided, falling back to the
+// compile-time embedded ones (SPEC.md §8).
+func resolveCredentials(customClientID, customClientSecret string) (string, string) {
+	clientID := defaultClientID
+	clientSecret := defaultClientSecret
+	if strings.TrimSpace(customClientID) != "" {
+		clientID = strings.TrimSpace(customClientID)
+	}
+	if strings.TrimSpace(customClientSecret) != "" {
+		clientSecret = strings.TrimSpace(customClientSecret)
+	}
+	return clientID, clientSecret
+}
+
 // The callback page is served by the loopback OAuth listener, so the logo has to
 // travel with the binary: it is inlined as SVG markup (vector, sharp at any DPI)
 // and as a base64 data URI for the tab favicon.
@@ -75,14 +100,7 @@ type Manager struct {
 // NewManager creates an auth manager. customClientID/customClientSecret override compiled defaults
 // if non-empty, per SPEC.md §8.
 func NewManager(tokenPath string, customClientID, customClientSecret string, logger *slog.Logger) *Manager {
-	clientID := defaultClientID
-	clientSecret := defaultClientSecret
-	if customClientID != "" {
-		clientID = customClientID
-	}
-	if customClientSecret != "" {
-		clientSecret = customClientSecret
-	}
+	clientID, clientSecret := resolveCredentials(customClientID, customClientSecret)
 
 	if logger == nil {
 		logger = slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -113,18 +131,19 @@ func NewManager(tokenPath string, customClientID, customClientSecret string, log
 
 // UpdateCredentials updates OAuth client credentials when configuration changes.
 func (m *Manager) UpdateCredentials(customClientID, customClientSecret string) {
+	clientID, clientSecret := resolveCredentials(customClientID, customClientSecret)
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if customClientID != "" {
-		m.oauthConfig.ClientID = customClientID
-	} else {
-		m.oauthConfig.ClientID = defaultClientID
-	}
-	if customClientSecret != "" {
-		m.oauthConfig.ClientSecret = customClientSecret
-	} else {
-		m.oauthConfig.ClientSecret = defaultClientSecret
-	}
+	m.oauthConfig.ClientID = clientID
+	m.oauthConfig.ClientSecret = clientSecret
+}
+
+// CredentialsConfigured reports whether the active OAuth client is a real one
+// (embedded at build time or set in config.json) instead of the placeholder.
+func (m *Manager) CredentialsConfigured() bool {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return !isPlaceholder(m.oauthConfig.ClientID) && !isPlaceholder(m.oauthConfig.ClientSecret)
 }
 
 // SetOnLoginSuccess registers a callback invoked once whenever an OAuth login succeeds.
@@ -328,6 +347,13 @@ func (m *Manager) StartLoginFlow(ctx context.Context, openBrowser func(url strin
 		m.loginInProgress = false
 		m.loginMu.Unlock()
 	}()
+
+	// Fail before touching the browser: a placeholder client_id only produces
+	// Google's "Error 401: invalid_client" page, which looks like a crash to users.
+	if !m.CredentialsConfigured() {
+		m.logger.Error("OAuth credentials missing", "error", ErrMissingCredentials)
+		return ErrMissingCredentials
+	}
 
 	// Bind to a free port on 127.0.0.1.
 	listen := m.listenFn

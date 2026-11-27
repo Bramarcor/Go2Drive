@@ -60,6 +60,9 @@ Todo ocurre en segundo plano. La configuración se abre desde el ícono de la ba
 | **3** | Integración Windows: registro `HKCU`, acceso directo en "Enviar a", `AUMID` + notificaciones toast de Wails v3, escáner de perfiles Chromium | 🚧 Pendiente |
 | **4** | Frontend de 4 pestañas, bindings generados, rutina `--uninstall` completa y empaquetado final | 🚧 Pendiente |
 
+> **Retomar acá:** el estado de la última sesión (credenciales OAuth embebidas,
+> build distribuible y pasos que faltan) está en [`PENDIENTES.md`](PENDIENTES.md).
+
 Detalle del estado actual del código:
 
 - Ya funcionan la subida a Drive, la apertura en el navegador, el portapapeles, el envío a la Papelera (`SHFileOperationW`) y la pausa desde la bandeja.
@@ -143,6 +146,37 @@ CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build \
 
 > El frontend se embebe con `//go:embed all:frontend/dist`, así que `frontend/dist/` debe existir antes de compilar directamente con `go build`. `wails3 task build` lo genera por vos.
 
+### Distribuir el binario (compartirlo con otra persona)
+
+El `client_id` / `client_secret` de Google identifican a **la aplicación**, no a la persona: son los mismos para todos los usuarios y no son datos de tu cuenta. Cada usuario igual inicia sesión con su propia cuenta de Google y obtiene su propio `token.json`. Por eso, para que un `.exe` funcione en otra máquina sin configurar nada, las credenciales tienen que estar **embebidas en el binario al compilar**:
+
+```powershell
+$env:GO2DRIVE_CLIENT_ID     = "598156484933-xxxx.apps.googleusercontent.com"
+$env:GO2DRIVE_CLIENT_SECRET = "GOCSPX-xxxx"
+wails3 task build
+```
+
+También podés dejarlas en un `.env` en la raíz del repo (está en `.gitignore`), y `wails3 task build` las toma solo:
+
+```ini
+GO2DRIVE_CLIENT_ID=598156484933-xxxx.apps.googleusercontent.com
+GO2DRIVE_CLIENT_SECRET=GOCSPX-xxxx
+```
+
+`wails3 task build` toma esas dos variables de entorno y las pasa como `-X` al linker; si no están definidas, imprime una advertencia y el binario queda sin credenciales (el login mostraría `Error 401: invalid_client`). El binario resultante se puede copiar tal cual: en la primera ejecución crea `%LOCALAPPDATA%\Go2Drive\config.json` con esos campos vacíos y usa las credenciales embebidas.
+
+Antes de repartirlo, revisá la [pantalla de consentimiento](https://console.cloud.google.com/apis/credentials/consent):
+
+| Estado de la app | Quién puede loguearse |
+| --- | --- |
+| **Testing** (Externo) | Solo los usuarios de prueba que agregues a mano (máx. 100) |
+| **En producción** (Externo) | Cualquier cuenta de Google; requiere verificación si usás scopes sensibles (`drive.file` normalmente no la exige) |
+| **Interno** (Workspace) | Solo cuentas de tu organización |
+
+Si tu colega recibe `Error 401: invalid_client`, el binario se compiló sin credenciales. Si recibe `Error 403: access_denied`, falta agregarlo como usuario de prueba o publicar la app.
+
+Alternativa sin recompilar: que cada máquina cargue sus credenciales en `custom_client_id` / `custom_client_secret` de `%LOCALAPPDATA%\Go2Drive\config.json`.
+
 ### Ejecutar
 
 ```bash
@@ -170,8 +204,9 @@ Go2Drive usa el scope mínimo `https://www.googleapis.com/auth/drive.file`, que 
 3. Configurá la pantalla de consentimiento OAuth (tipo *Interno* para Google Workspace o *Externo/Producción* para uso general).
 4. Creá credenciales de tipo **OAuth client ID → Desktop app**.
 5. Copiá `client_id` y `client_secret`, y usalos de una de estas formas:
-   - Embebidos en el binario con `-ldflags -X ...` (ver arriba), o
-   - Editando `custom_client_id` / `custom_client_secret` en `%LOCALAPPDATA%\Go2Drive\config.json`.
+   - Exportando `GO2DRIVE_CLIENT_ID` / `GO2DRIVE_CLIENT_SECRET` antes de `wails3 task build` (recomendado si vas a compartir el `.exe`), o
+   - Embebidos a mano con `-ldflags -X ...` (ver arriba), o
+   - Editando `custom_client_id` / `custom_client_secret` en `%LOCALAPPDATA%\Go2Drive\config.json` (solo esa máquina).
 
 En el primer uso, la app abre el navegador con un flujo *loopback* (`http://127.0.0.1:<puerto>/callback`). El token se guarda en `token.json` y se renueva automáticamente. Si Google devuelve `invalid_grant`, el token se elimina y se relanza el login; los archivos en cola se procesan al terminar.
 

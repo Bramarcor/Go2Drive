@@ -77,6 +77,7 @@ go2drive/
      go test ./...
      CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -ldflags="-H windowsgui" -o bin/Go2Drive.exe .
      ```
+   * Un build con `-H windowsgui` a secas **no** sirve para repartir: queda con `REPLACE_WITH_CLIENT_ID` y el login devuelve `Error 401: invalid_client`. Para un binario distribuible usá `wails3 task build` con `GO2DRIVE_CLIENT_ID` y `GO2DRIVE_CLIENT_SECRET` exportadas (ver README §Distribuir el binario); `internal/auth.StartLoginFlow` falla con `ErrMissingCredentials` en vez de abrir el navegador cuando faltan.
 2. **Desarrollo incremental:**
    * Implementá y testeá un paquete de `internal/` a la vez antes de conectarlo a `internal/ui/` y `frontend/`.
    * Escribí tests unitarios (`*_test.go`) para: cálculo SHA-256 y caché SQLite, lógica de conversión de MIME types, escaneo de perfiles `Local State` y cola concurrente con `singleflight`.

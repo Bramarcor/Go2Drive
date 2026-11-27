@@ -1,5 +1,6 @@
 .task
 .wails
+.env
 bin
 frontend/dist
 frontend/node_modules

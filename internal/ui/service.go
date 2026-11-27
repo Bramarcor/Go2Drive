@@ -269,6 +269,12 @@ func (s *Service) BeginLogin() error {
 	if s.authMgr == nil {
 		return errors.New("authentication is not available")
 	}
+	// Surface the problem instead of silently doing nothing: without real OAuth
+	// credentials the browser would land on Google's "Error 401: invalid_client".
+	if !s.authMgr.CredentialsConfigured() {
+		s.logger.Error("cannot start login: OAuth credentials missing", "error", auth.ErrMissingCredentials)
+		return auth.ErrMissingCredentials
+	}
 	if s.authMgr.IsLoggedIn() {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()

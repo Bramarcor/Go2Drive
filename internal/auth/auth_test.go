@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net"
@@ -84,6 +85,34 @@ func TestCustomCredentialsOverride(t *testing.T) {
 	mgrCustom := NewManager(tokenPath, "custom-id", "custom-secret", nil)
 	if mgrCustom.oauthConfig.ClientID != "custom-id" || mgrCustom.oauthConfig.ClientSecret != "custom-secret" {
 		t.Fatalf("expected custom credentials, got id=%q secret=%q", mgrCustom.oauthConfig.ClientID, mgrCustom.oauthConfig.ClientSecret)
+	}
+}
+
+func TestMissingCredentialsRejected(t *testing.T) {
+	mgr := NewManager(filepath.Join(t.TempDir(), "token.json"), "", "", nil)
+	if mgr.CredentialsConfigured() {
+		t.Fatal("expected placeholder credentials to be reported as missing")
+	}
+	browserOpened := false
+	err := mgr.StartLoginFlow(context.Background(), func(string) error {
+		browserOpened = true
+		return nil
+	})
+	if !errors.Is(err, ErrMissingCredentials) {
+		t.Fatalf("expected ErrMissingCredentials, got %v", err)
+	}
+	if browserOpened {
+		t.Fatal("browser must not be opened when credentials are missing")
+	}
+
+	mgr.UpdateCredentials("cid.apps.googleusercontent.com", "csec")
+	if !mgr.CredentialsConfigured() {
+		t.Fatal("expected custom credentials to be accepted")
+	}
+
+	mgr.UpdateCredentials("REPLACE_WITH_CLIENT_ID", "csec")
+	if mgr.CredentialsConfigured() {
+		t.Fatal("expected placeholder client id to be rejected")
 	}
 }
 

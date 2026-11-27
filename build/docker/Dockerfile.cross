@@ -204,6 +204,13 @@ if [ "$GOOS" = "windows" ]; then
     LDFLAGS="-s -w -H windowsgui"
 fi
 
+if [ -n "${GO2DRIVE_CLIENT_ID:-}" ]; then
+    LDFLAGS="$LDFLAGS -X go2drive/internal/auth.defaultClientID=${GO2DRIVE_CLIENT_ID}"
+fi
+if [ -n "${GO2DRIVE_CLIENT_SECRET:-}" ]; then
+    LDFLAGS="$LDFLAGS -X go2drive/internal/auth.defaultClientSecret=${GO2DRIVE_CLIENT_SECRET}"
+fi
+
 TAGS="production"
 if [ -n "$EXTRA_TAGS" ]; then
     TAGS="${TAGS},${EXTRA_TAGS}"
