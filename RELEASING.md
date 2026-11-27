@@ -198,3 +198,20 @@ Para un proyecto privado, los links directos a assets requieren autenticación. 
 | El hash no coincide | Volvé a copiar el binario y recalculá `SHA256SUMS.txt`; no publiques el archivo. |
 | Push rechazado en `releases` | `git -C $rel pull --rebase` y volvé a pushear. |
 | Release de GitLab sin descarga anónima | Proyecto privado: usá Package Registry con token o hacé público el proyecto. |
+
+## 8. Feed de actualizaciones (planificado)
+
+El updater automático todavía no está implementado; el diseño completo, el formato del manifest y el pipeline están en [`UPDATES.md`](UPDATES.md). Esta sección resume las reglas que afectan al release.
+
+### 8.1. El repositorio privado no sirve como feed
+
+`https://gitlab.com/bramarcor/go2drive/-/raw/releases/...` redirige a `/users/sign_in`: un equipo sin credenciales no puede descargar. El feed público será un manifest firmado (`stable.json` + `stable.json.sig`) alojado junto a los binarios (GitHub Releases público o un bucket tipo R2/S3). La rama `releases` sigue existiendo para descarga humana autenticada, pero no es el canal de actualización.
+
+### 8.2. Reglas de publicación del feed
+
+- Publicar el release como **draft**; subir el `.exe`, `SHA256SUMS.txt`, `stable.json` y `stable.json.sig`; recién entonces publicar el release.
+- El manifest va **último**: nunca debe existir un `stable.json` que apunte a un asset inexistente o con otro hash.
+- Firmar `stable.json` con la clave Ed25519 fuera del repositorio (gestor de secretos o variable protegida de CI). La clave privada no se commitea; la pública vive en `internal/update/pubkey.go`.
+- No reutilizar una versión ya publicada: si el binario cambió, publicá `X.Y.Z+1` y actualizá el manifest.
+- Verificar que `stable.json` declare la misma versión que `internal/version.Version` y que el `digest` coincida con el SHA-256 del `.exe` subido.
+- El binario `0.1.0` no incluye updater: la primera actualización a `0.2.0` se instala manualmente, una sola vez.

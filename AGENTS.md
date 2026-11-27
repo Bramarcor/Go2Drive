@@ -19,6 +19,7 @@ go2drive/
 │   ├── drive/                  # Cliente Google Drive, SHA-256, singleflight y subidas
 │   ├── ipc/                    # Servidor y cliente Named Pipe (\\.\pipe\Go2DrivePipe) + ACK
 │   ├── processor/              # Cola FIFO, worker pool (max 3), filtros y reintentos de bloqueo
+│   ├── update/                 # Feed firmado, estado y chequeo de actualizaciones (diseño en UPDATES.md)
 │   ├── ui/                     # Servicio Go expuesto al frontend vía application.NewService(...)
 │   ├── tray/                   # System Tray nativo de Wails v3 y menú dinámico
 │   ├── notify/                 # Notificaciones Toast vía servicio oficial de Wails v3 + AUMID
@@ -75,6 +76,13 @@ go2drive/
 * No edites la versión solo en el README: el release debe quedar coherente en todos los metadatos.
 * Para un binario distribuible usá `wails3 task build` con `GO2DRIVE_CLIENT_ID` y `GO2DRIVE_CLIENT_SECRET` en `.env` o en el entorno; no uses un `go build -H windowsgui` a secas.
 * El proceso completo de publicación en la rama `releases` está en [`RELEASING.md`](RELEASING.md).
+
+### 2.7. Actualizaciones (diseño aprobado, pendiente de implementación)
+* El mecanismo es el updater nativo de Wails v3 (`app.Updater`, paquete `pkg/updater`). **No** agregues un updater propio, un `.exe` auxiliar ni un instalador silencioso como mecanismo de actualización.
+* **Invariante de arranque:** `updater.HandleHelperMode()` debe ejecutarse en `main.go` **antes** de `cli.HandleEarlyExit` y del mutex de instancia única. El helper se re-ejecuta mientras el daemon padre sigue vivo; si llega al mutex, sale como instancia duplicada y el swap nunca ocurre.
+* La app se actualiza reemplazando el `.exe` en su ruta actual. No cambies la ruta de instalación ni agregues pasos de registro: las asociaciones HKCU apuntan a `os.Executable()`.
+* El feed (`stable.json` + `stable.json.sig`) vive fuera del binario, se firma con Ed25519 y se verifica con la clave pública embebida. La clave privada nunca se commitea.
+* Detalle completo, formato del manifest y pipeline de release: [`UPDATES.md`](UPDATES.md).
 
 ## 3. Comandos de Verificación y Flujo de Trabajo del Agente
 

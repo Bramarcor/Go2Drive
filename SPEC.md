@@ -295,6 +295,7 @@ La ventana se crea de forma diferida y los cambios se guardan solos ~300 ms desp
 | **2. OAuth2 loopback, `invalid_grant`, SQLite WAL, SHA-256, `singleflight`, subida multipart/resumable y fallback** | ✅ Implementado |
 | **3. Integración Windows (`HKCU`, SendTo, menú contextual, ProgIDs, AUMID, "Aplicaciones predeterminadas") y notificaciones toast** | ✅ Implementado |
 | **4. Frontend de 4 pestañas, bindings, autosave, desinstalación por UI/CLI y build de release** | ✅ Implementado |
+| **5. Sistema de actualizaciones (feed firmado, descarga y swap in-place)** | 📝 Diseñado, pendiente de implementación ([`UPDATES.md`](UPDATES.md)) |
 | **Empaquetado NSIS/MSIX, firma de código y metadatos de producto definitivos** | 🚧 Pendiente para distribución pública |
 
 ### 10.1. Limitaciones conocidas
@@ -314,8 +315,20 @@ La ventana se crea de forma diferida y los cambios se guardan solos ~300 ms desp
 * Soportar múltiples cuentas de Google.
 * Vigilancia opcional de carpetas.
 * Historial visible en la UI.
-* Firma de código, instalador definitivo y canal de actualización.
+* Canal de actualización automática (diseño en [`UPDATES.md`](UPDATES.md)).
+* Firma de código e instalador definitivo.
 * Internacionalización de la interfaz.
+
+### 10.3. Sistema de actualizaciones (diseño, pendiente)
+
+El diseño completo está en [`UPDATES.md`](UPDATES.md). Resumen de las decisiones ya tomadas:
+
+* Se usa el updater nativo de Wails v3 (`app.Updater`), que reutiliza el mismo binario como helper de swap: no agrega un `.exe` auxiliar ni requiere CGO.
+* El `.exe` se reemplaza **en su ruta actual**. Las asociaciones HKCU, el Run key, SendTo y los ProgIDs apuntan a `os.Executable()`, así que no hay que reinstalar ni reescribir el registro.
+* El feed es un manifest público (`stable.json`) con digest SHA-256 y firma Ed25519; la clave privada nunca se commitea y la pública se embebe en el binario.
+* El repositorio GitLab es privado, por lo que la rama `releases` no puede ser el canal de descarga anónima: el feed vivirá en un host público (GitHub Releases o un bucket).
+* **Invariante:** `updater.HandleHelperMode()` debe ejecutarse antes del mutex de instancia única en `main.go`.
+* El binario `0.1.0` no incluye updater; la primera actualización a `0.2.0` se instala manualmente una sola vez.
 
 ---
 

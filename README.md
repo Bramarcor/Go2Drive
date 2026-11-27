@@ -370,11 +370,12 @@ Convenciones principales: Go sin CGO, errores con contexto, escritura atómica d
 | --- | --- |
 | Hitos 1-4: esqueleto, IPC/tray, OAuth2/Drive, Windows/toasts, UI y desinstalación | ✅ Implementado |
 | Release `0.1.0` con build de producción | ✅ Implementado (build local verificado) |
+| Canal de actualizaciones (feed firmado y swap in-place) | 📝 Diseñado, pendiente de implementación ([`UPDATES.md`](UPDATES.md)) |
 | Empaquetado NSIS/MSIX, firma y metadatos de producto definitivos | 🚧 Pendiente |
 
 Limitaciones: solo Windows, una cuenta a la vez, cola en memoria, sin vigilancia de carpetas, sin historial en la UI, UI solo en español y metadatos de producto aún de plantilla.
 
-Próximos pasos: persistir la cola, múltiples cuentas, vigilancia de carpetas, historial en la UI, firma de código e i18n.
+Próximos pasos: persistir la cola, múltiples cuentas, vigilancia de carpetas, historial en la UI, firma de código, canal de actualización (ver [`UPDATES.md`](UPDATES.md)) e i18n.
 
 ## Créditos y herramientas
 
@@ -390,5 +391,5 @@ El trabajo asistido por IA se realizó con el modelo **DeepSeek V4.1 Flash 1017*
 
 ---
 
-**Documentación:** [`SPEC.md`](SPEC.md) (especificación técnica) · [`AGENTS.md`](AGENTS.md) (reglas de desarrollo) · [`RELEASING.md`](RELEASING.md) (proceso de release).
+**Documentación:** [`SPEC.md`](SPEC.md) (especificación técnica) · [`AGENTS.md`](AGENTS.md) (reglas de desarrollo) · [`RELEASING.md`](RELEASING.md) (proceso de release) · [`UPDATES.md`](UPDATES.md) (sistema de actualizaciones).
 **Licencia:** sin licencia definida; contactá al autor antes de redistribuir.
