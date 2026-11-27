@@ -44,11 +44,13 @@ const logoutBtn = $<HTMLButtonElement>("btn-logout");
 const defaultAppsBtn = $<HTMLButtonElement>("btn-default-apps");
 const clearHistoryBtn = $<HTMLButtonElement>("btn-clear-history");
 const openDataBtn = $<HTMLButtonElement>("btn-open-data");
+const resetIntegrationBtn = $<HTMLButtonElement>("btn-reset-integration");
 
 const authDot = $("auth-dot");
 const authTitle = $("auth-title");
 const authEmail = $("auth-email");
 const authHint = $("auth-hint");
+const defaultAppsHint = $("default-apps-hint");
 const saveIndicator = $("save-indicator");
 
 let cfg: Config;
@@ -144,9 +146,10 @@ function bindEvents(): void {
 
   loginBtn.addEventListener("click", () => void beginLogin());
   logoutBtn.addEventListener("click", () => void logout());
-  defaultAppsBtn.addEventListener("click", () => void runAction(UI.OpenDefaultAppsSettings));
+  defaultAppsBtn.addEventListener("click", () => void openDefaultApps());
   openDataBtn.addEventListener("click", () => void runAction(UI.OpenDataDir));
   clearHistoryBtn.addEventListener("click", () => void clearHistory());
+  resetIntegrationBtn.addEventListener("click", () => void resetWindowsIntegration());
   pausedToggle.addEventListener("change", () => void togglePause());
 }
 
@@ -393,6 +396,56 @@ async function clearHistory(): Promise<void> {
   } catch (err) {
     console.error("ClearHistory failed", err);
     setIndicator("No se pudo limpiar el historial", true);
+  }
+}
+
+// openDefaultApps opens the official Windows page because UserChoice is
+// protected: Go2Drive can only advertise itself, the user confirms there.
+async function openDefaultApps(): Promise<void> {
+  defaultAppsHint.textContent =
+    "Se abrirá Configuración de Windows. Buscá “Go2Drive”, elegilo y pulsá " +
+    "“Establecer como predeterminado” para cada tipo de archivo que quieras abrir con la app.";
+  await runAction(UI.OpenDefaultAppsSettings);
+}
+
+async function resetWindowsIntegration(): Promise<void> {
+  const confirmed = window.confirm(
+    "Se eliminarán el inicio automático, el menú contextual de las extensiones, " +
+      "el acceso de “Enviar a”, el AUMID y el registro como programa predeterminado.\n\n" +
+      "¿Restablecer la integración con Windows?",
+  );
+  if (!confirmed) return;
+
+  const deleteData = window.confirm(
+    "¿Querés eliminar también la carpeta de datos local %LOCALAPPDATA%\\Go2Drive?\n\n" +
+      "Incluye la configuración, el historial y la sesión de Google.\n\n" +
+      "«Aceptar» = borrar los datos y cerrar Go2Drive · «Cancelar» = conservar los datos",
+  );
+
+  // Stop pending autosaves so they cannot re-enable the integration flags.
+  window.clearTimeout(saveTimer);
+  resetIntegrationBtn.disabled = true;
+  try {
+    await saveChain.catch(() => undefined);
+    await UI.ResetWindowsIntegration(deleteData);
+
+    cfg.start_with_windows = false;
+    cfg.context_menu_enabled = false;
+    cfg.sendto_shortcut_enabled = false;
+    startWithWindows.checked = false;
+    contextMenu.checked = false;
+    sendTo.checked = false;
+
+    setIndicator(
+      deleteData ? "Datos eliminados. Cerrando Go2Drive…" : "Integración con Windows eliminada",
+      false,
+      deleteData ? 0 : 2400,
+    );
+  } catch (err) {
+    console.error("ResetWindowsIntegration failed", err);
+    setIndicator("No se pudo restablecer la integración", true);
+  } finally {
+    resetIntegrationBtn.disabled = false;
   }
 }
 

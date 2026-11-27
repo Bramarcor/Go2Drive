@@ -129,21 +129,38 @@ func SetContextMenu(exePath, iconPath string, enabled bool, extensions []string)
 	return errors.Join(errs...)
 }
 
+// SendToShortcutPath returns the SendTo shortcut created for Go2Drive.
+func SendToShortcutPath() (string, error) {
+	sendTo := os.Getenv("APPDATA")
+	if sendTo == "" {
+		return "", errors.New("APPDATA is not set")
+	}
+	return filepath.Join(sendTo, "Microsoft", "Windows", "SendTo", "Abrir con Go2Drive.lnk"), nil
+}
+
+// RemoveSendToShortcut deletes the SendTo shortcut if it exists.
+func RemoveSendToShortcut() error {
+	lnkPath, err := SendToShortcutPath()
+	if err != nil {
+		return err
+	}
+	if err := os.Remove(lnkPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("remove SendTo shortcut: %w", err)
+	}
+	return nil
+}
+
 // SetSendToShortcut creates or removes the SendTo shortcut used by Explorer.
 // The shortcut icon comes from iconPath (the data directory .ico) so it stays
 // correct even when the executable is replaced or moved.
 func SetSendToShortcut(exePath, iconPath string, enabled bool) error {
-	sendTo := os.Getenv("APPDATA")
-	if sendTo == "" {
-		return errors.New("APPDATA is not set")
+	lnkPath, err := SendToShortcutPath()
+	if err != nil {
+		return err
 	}
-	lnkPath := filepath.Join(sendTo, "Microsoft", "Windows", "SendTo", "Abrir con Go2Drive.lnk")
 
 	if !enabled {
-		if err := os.Remove(lnkPath); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return fmt.Errorf("remove SendTo shortcut: %w", err)
-		}
-		return nil
+		return RemoveSendToShortcut()
 	}
 
 	if _, err := os.Stat(lnkPath); err == nil {

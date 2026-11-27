@@ -10,6 +10,16 @@ import (
 
 const appDirName = "Go2Drive"
 
+// SupportedExtensions lists every document extension Go2Drive can intercept
+// (SPEC.md §9.2). It is the canonical list used to register Windows shell
+// integrations and to remove them again during uninstall.
+var SupportedExtensions = []string{
+	".docx", ".doc",
+	".xlsx", ".xls",
+	".pptx", ".ppt",
+	".csv", ".ods", ".odt", ".odp", ".rtf",
+}
+
 // Config mirrors %LOCALAPPDATA%\Go2Drive\config.json as specified in SPEC.md.
 type Config struct {
 	RootFolderName           string   `json:"root_folder_name"`

@@ -37,3 +37,21 @@ func TestNormalizeConfigKeepsValidValues(t *testing.T) {
 		t.Fatalf("unexpected normalized config: %+v", got)
 	}
 }
+
+func TestDisabledExtensions(t *testing.T) {
+	got := disabledExtensions([]string{".docx", ".XLSX"})
+
+	seen := make(map[string]bool, len(got))
+	for _, ext := range got {
+		seen[ext] = true
+	}
+	if seen[".docx"] || seen[".xlsx"] {
+		t.Fatalf("enabled extensions reported as disabled: %v", got)
+	}
+	if !seen[".doc"] || !seen[".rtf"] {
+		t.Fatalf("disabled extensions missing expected entries: %v", got)
+	}
+	if want := len(config.SupportedExtensions) - 2; len(got) != want {
+		t.Fatalf("disabled extension count = %d, want %d", len(got), want)
+	}
+}

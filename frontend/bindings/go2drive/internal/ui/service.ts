@@ -93,6 +93,19 @@ export function OpenURL(url: string): $CancellablePromise<void> {
 }
 
 /**
+ * ResetWindowsIntegration removes every HKCU entry and shortcut Go2Drive
+ * created (Run key, context menu, SendTo, AUMID, RegisteredApplications,
+ * ProgIDs and Open-with entries) and turns the related configuration flags
+ * off so a later launch does not recreate them.
+ * 
+ * When deleteData is true the data directory is also removed through a
+ * delayed cleanup and the daemon quits.
+ */
+export function ResetWindowsIntegration(deleteData: boolean): $CancellablePromise<void> {
+    return $Call.ByID(1023891175, deleteData);
+}
+
+/**
  * SaveConfig validates and atomically persists the configuration, then applies
  * Windows integration flags and notifies the rest of the daemon.
  */

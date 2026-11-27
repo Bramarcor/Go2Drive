@@ -184,8 +184,22 @@ func ApplyWindowsIntegration(cfg config.Config, dataDir string) error {
 	if err := win32.SetStartWithWindows(exePath, cfg.StartWithWindows); err != nil {
 		errs = append(errs, err)
 	}
-	if err := win32.SetContextMenu(exePath, appIconPath, cfg.ContextMenuEnabled, cfg.EnabledExtensions); err != nil {
+	if cfg.ContextMenuEnabled {
+		if err := win32.SetContextMenu(exePath, appIconPath, true, cfg.EnabledExtensions); err != nil {
+			errs = append(errs, err)
+		}
+		// Turning an extension off must also delete the menu entry registered
+		// for it in a previous save.
+		if err := win32.SetContextMenu(exePath, appIconPath, false, disabledExtensions(cfg.EnabledExtensions)); err != nil {
+			errs = append(errs, err)
+		}
+	} else if err := win32.SetContextMenu(exePath, appIconPath, false, config.SupportedExtensions); err != nil {
 		errs = append(errs, err)
+	}
+	if cfg.ContextMenuEnabled {
+		if err := win32.RemoveOpenWithEntries(disabledExtensions(cfg.EnabledExtensions)); err != nil {
+			errs = append(errs, err)
+		}
 	}
 	if err := win32.SetSendToShortcut(exePath, appIconPath, cfg.SendToShortcutEnabled); err != nil {
 		errs = append(errs, err)
@@ -198,6 +212,22 @@ func ApplyWindowsIntegration(cfg config.Config, dataDir string) error {
 	// the newly registered DefaultIcon is not painted until the next sign-in.
 	win32.NotifyShellAssociationsChanged()
 	return errors.Join(errs...)
+}
+
+// disabledExtensions returns every supported extension that is not currently
+// enabled, so stale shell entries can be removed.
+func disabledExtensions(enabled []string) []string {
+	active := make(map[string]bool, len(enabled))
+	for _, ext := range enabled {
+		active[strings.ToLower(strings.TrimSpace(ext))] = true
+	}
+	var out []string
+	for _, ext := range config.SupportedExtensions {
+		if !active[strings.ToLower(ext)] {
+			out = append(out, ext)
+		}
+	}
+	return out
 }
 
 // buildAssociations maps every enabled extension to the ProgID and icon of its
@@ -295,6 +325,51 @@ func (s *Service) OpenDefaultAppsSettings() error {
 	return s.openShellTarget("default apps settings", "ms-settings:defaultapps?registeredAppUser=Go2Drive")
 }
 
+// ResetWindowsIntegration removes every HKCU entry and shortcut Go2Drive
+// created (Run key, context menu, SendTo, AUMID, RegisteredApplications,
+// ProgIDs and Open-with entries) and turns the related configuration flags
+// off so a later launch does not recreate them.
+//
+// When deleteData is true the data directory is also removed through a
+// delayed cleanup and the daemon quits.
+func (s *Service) ResetWindowsIntegration(deleteData bool) error {
+	if err := win32.RemoveAllIntegration(config.SupportedExtensions); err != nil {
+		return err
+	}
+
+	s.cfgMu.Lock()
+	s.cfg.StartWithWindows = false
+	s.cfg.ContextMenuEnabled = false
+	s.cfg.SendToShortcutEnabled = false
+	snapshot := *s.cfg
+	snapshot.EnabledExtensions = append([]string(nil), s.cfg.EnabledExtensions...)
+	s.cfgMu.Unlock()
+
+	if s.cfgPath != "" {
+		if err := config.Save(s.cfgPath, &snapshot); err != nil {
+			return fmt.Errorf("save configuration after integration reset: %w", err)
+		}
+	}
+
+	s.emit("config:updated", snapshot)
+
+	if deleteData && s.dataDir != "" {
+		if err := win32.RemoveDataDir(s.dataDir, 0); err != nil {
+			return fmt.Errorf("schedule data directory removal: %w", err)
+		}
+		if s.app != nil {
+			// Let the binding response reach the frontend before shutting down;
+			// the delayed PowerShell cleanup removes the files once the log and
+			// SQLite handles are closed.
+			go func() {
+				time.Sleep(300 * time.Millisecond)
+				s.app.Quit()
+			}()
+		}
+	}
+	return nil
+}
+
 func (s *Service) openShellTarget(label, target string) error {
 	s.logger.Info("opening via shell", "target", target, "label", label)
 	if err := win32.ShellOpen(target); err != nil {
@@ -327,19 +402,13 @@ func (s *Service) emit(name string, data any) {
 	s.app.Event.Emit(name, data)
 }
 
-var allowedExtensions = map[string]bool{
-	".docx": true,
-	".doc":  true,
-	".xlsx": true,
-	".xls":  true,
-	".pptx": true,
-	".ppt":  true,
-	".csv":  true,
-	".ods":  true,
-	".odt":  true,
-	".odp":  true,
-	".rtf":  true,
-}
+var allowedExtensions = func() map[string]bool {
+	supported := make(map[string]bool, len(config.SupportedExtensions))
+	for _, ext := range config.SupportedExtensions {
+		supported[ext] = true
+	}
+	return supported
+}()
 
 func normalizeConfig(in config.Config) config.Config {
 	out := in
