@@ -41,6 +41,7 @@ go2drive/
 * El parseo de argumentos vive en `internal/cli` (`cli.ParseArgs` / `cli.HandleEarlyExit`); `main.go` solo lo invoca antes de tocar cualquier componente de Wails v3.
 * Si `os.Args[1]` es una ruta de archivo, `cli.HandleEarlyExit` ejecuta `ipc.SendFileAndWaitAck(path)` y el proceso termina con `os.Exit(0)` sin inicializar Wails.
 * El `ACK` del *Named Pipe* solo debe enviarse desde el *daemon* **después** de haber abierto o copiado el archivo fuente, protegiendo adjuntos temporales de Outlook/Teams/WhatsApp.
+* El *Named Pipe* se crea con `winio.PipeConfig{SecurityDescriptor: ipc.PipeSecurityDescriptor}` (usuario propietario, Administradores y SYSTEM) y rechaza clientes remotos. No lo cambies por el ACL por defecto: el nombre `\\.\pipe\Go2DrivePipe` es público y cualquier cuenta local podría inyectar rutas o cerrar el daemon.
 
 ### 2.2. Patrones Obligatorios de Wails v3 (`github.com/wailsapp/wails/v3`)
 * **Usá el System Tray nativo de Wails v3:** Implementá el icono de bandeja usando `app.SystemTray.New()` y `app.Menu.New()`. **NO uses `fyne.io/systray`** ni implementes ventanas Win32 manuales (`HWND_MESSAGE`) para el tray.

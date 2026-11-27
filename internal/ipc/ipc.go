@@ -37,6 +37,12 @@ const (
 	startupWaitTimeout    = 5 * time.Second
 	startupRetryInterval  = 100 * time.Millisecond
 	maxMessageBytes       = 64 * 1024
+
+	// PipeSecurityDescriptor restricts the pipe DACL to the owning user (OW),
+	// local Administrators (BA) and SYSTEM (SY), with no inherited ACEs. The
+	// pipe name is public knowledge, so anonymous or "Everyone" access would
+	// allow another local account to inject file paths or quit the daemon.
+	PipeSecurityDescriptor = "D:P(A;;GA;;;OW)(A;;GA;;;BA)(A;;GA;;;SY)"
 )
 
 // Message represents a single request sent over the Named Pipe.
@@ -90,8 +96,9 @@ func NewServer(pipeName string, handlers Handlers, logger *slog.Logger) (*Server
 	}
 
 	ln, err := winio.ListenPipe(pipeName, &winio.PipeConfig{
-		InputBufferSize:  4096,
-		OutputBufferSize: 4096,
+		InputBufferSize:    4096,
+		OutputBufferSize:   4096,
+		SecurityDescriptor: PipeSecurityDescriptor,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("listen named pipe %q: %w", pipeName, err)
