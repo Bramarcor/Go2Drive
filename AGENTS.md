@@ -8,30 +8,36 @@ Respetá estrictamente esta separación de responsabilidades para mantener desac
 
 ```
 go2drive/
-├── main.go                     # Punto de entrada: evaluación temprana de os.Args (CLI vs Daemon Wails v3)
-├── Taskfile.yml                # Pipeline oficial de build y generación de bindings de Wails v3
-├── build/                      # Assets de empaquetado (iconos .ico/.png, manifiesto Windows)
+├── main.go                     # Punto de entrada: delega el parseo temprano de os.Args a internal/cli
+├── Taskfile.yml                # Pipeline oficial (Task + wails3); incluye build/Taskfile.yml por plataforma
+├── build/                      # Assets y Taskfiles de empaquetado (config.yml, windows/, darwin/, linux/, ...)
 ├── internal/
-│   ├── config/                 # Carga/guardado atómico de config.json y rutas %LOCALAPPDATA%\Go2Drive
+│   ├── cli/                    # Parseo de os.Args: archivo, --minimized, --uninstall y salida temprana
+│   ├── config/                 # Carga/guardado atómico de config.json, rutas %LOCALAPPDATA%\Go2Drive y logger rotativo
 │   ├── db/                     # SQLite (modernc.org/sqlite), migraciones y consultas WAL
-│   ├── drive/                  # Cliente Google Drive, OAuth loopback, singleflight y subidas
+│   ├── auth/                   # OAuth2 loopback, token.json, refresh e invalid_grant
+│   ├── drive/                  # Cliente Google Drive, SHA-256, singleflight y subidas
 │   ├── ipc/                    # Servidor y cliente Named Pipe (\\.\pipe\Go2DrivePipe) + ACK
 │   ├── processor/              # Cola FIFO, worker pool (max 3), filtros y reintentos de bloqueo
-│   ├── services/               # Servicios Go expuestos al frontend vía application.NewService(...)
-│   ├── win32/                  # Mutex, Registro HKCU, SendTo, Papelera (SHFileOperationW), AUMID
+│   ├── ui/                     # Servicio Go expuesto al frontend vía application.NewService(...)
+│   ├── tray/                   # System Tray nativo de Wails v3 y menú dinámico
+│   ├── notify/                 # Notificaciones Toast vía servicio oficial de Wails v3 + AUMID
+│   ├── win32/                  # Mutex, Registro HKCU, SendTo, Papelera (SHFileOperationW), AUMID, portapapeles
 │   └── browser/                # Escáner de perfiles Local State (Chrome/Edge/Brave) y apertura URL
-└── frontend/                   # HTML, CSS y JS/TS limpio (sin frameworks pesados)
+└── frontend/                   # Vite + TypeScript vanilla (sin framework de UI)
     ├── bindings/               # Código generado automáticamente por `wails3 generate bindings`
     ├── index.html
-    ├── styles.css
-    └── app.js
+    ├── public/                 # Assets estáticos (imágenes, fuentes, CSS base)
+    ├── src/                    # main.ts y style.css
+    └── dist/                   # Build de Vite embebido en el binario con go:embed
 ```
 
 ## 2. Reglas Críticas de Implementación (No Negociables)
 
 ### 2.1. Arranque Rápido en `main.go`
 * **NUNCA** inicialices `application.New(...)`, SQLite ni el System Tray antes de verificar `os.Args`.
-* Si `os.Args[1]` es una ruta de archivo, ejecutá `ipc.SendFileAndWaitAck(path)` y terminá con `os.Exit(0)` antes de tocar cualquier componente de Wails v3.
+* El parseo de argumentos vive en `internal/cli` (`cli.ParseArgs` / `cli.HandleEarlyExit`); `main.go` solo lo invoca antes de tocar cualquier componente de Wails v3.
+* Si `os.Args[1]` es una ruta de archivo, `cli.HandleEarlyExit` ejecuta `ipc.SendFileAndWaitAck(path)` y el proceso termina con `os.Exit(0)` sin inicializar Wails.
 * El `ACK` del *Named Pipe* solo debe enviarse desde el *daemon* **después** de haber abierto o copiado el archivo fuente, protegiendo adjuntos temporales de Outlook/Teams/WhatsApp.
 
 ### 2.2. Patrones Obligatorios de Wails v3 (`github.com/wailsapp/wails/v3`)
@@ -43,7 +49,7 @@ go2drive/
       e.Cancel()
   })
   ```
-* **Servicios desacoplados:** Exponé métodos al frontend creando structs en `internal/services/` y registrándolos con `application.NewService(...)` dentro de `application.Options{ Services: [...] }`. No metas lógica de negocio en `main.go`.
+* **Servicios desacoplados:** Exponé métodos al frontend a través del servicio de `internal/ui/` (struct `ui.Service`), registrándolo con `application.NewService(...)` dentro de `application.Options{ Services: [...] }`. No metas lógica de negocio en `main.go`.
 * **Eventos en tiempo real hacia la UI:** Usá `app.Event.Emit("history:updated", ...)` o `app.Event.Emit("auth:changed", ...)` para actualizar la interfaz sin polling innecesario.
 
 ### 2.3. Concurrencia y Bases de Datos
@@ -72,7 +78,8 @@ go2drive/
      CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -ldflags="-H windowsgui" -o bin/Go2Drive.exe .
      ```
 2. **Desarrollo incremental:**
-   * Implementá y testeá un paquete de `internal/` a la vez antes de conectarlo a `internal/services/` y `frontend/`.
+   * Implementá y testeá un paquete de `internal/` a la vez antes de conectarlo a `internal/ui/` y `frontend/`.
    * Escribí tests unitarios (`*_test.go`) para: cálculo SHA-256 y caché SQLite, lógica de conversión de MIME types, escaneo de perfiles `Local State` y cola concurrente con `singleflight`.
 3. **Frontend minimalista:**
-   * Mantené `frontend/` limpio en HTML5, CSS3 moderno (variables CSS con soporte claro/oscuro) y JS/TS importando los bindings generados en `./bindings/`, sin agregar bundlers pesados innecesarios.
+   * Mantené `frontend/` como Vite + TypeScript vanilla (sin frameworks de UI): `src/main.ts` y `src/style.css` con variables CSS y soporte claro/oscuro, importando los bindings generados desde `frontend/bindings/`.
+   * Assets estáticos en `frontend/public/`; el build de Vite (`frontend/dist/`) es lo que se embebe en el binario, así que corré `npm run build` (o `task build`) después de tocar el frontend.
