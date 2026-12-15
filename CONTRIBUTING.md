@@ -2,11 +2,11 @@
 
 Gracias por tomarte el tiempo. Go2Drive es una aplicación residente para Windows 10/11 escrita en **Go + Wails v3**: intercepta la apertura de documentos ofimáticos locales, los sube a una carpeta de Google Drive y los abre en Google Docs, Sheets o Slides.
 
-Este documento es para personas. Las reglas técnicas que también aplican a agentes de IA están en [`AGENTS.md`](AGENTS.md); el comportamiento funcional está en [`SPEC.md`](SPEC.md).
+El comportamiento funcional y técnico está en [`SPEC.md`](SPEC.md); esta guía cubre el flujo de contribución y las convenciones del repositorio.
 
 ## Antes de empezar
 
-- Leé [`SPEC.md`](SPEC.md) (qué hace y cómo se comporta) y [`AGENTS.md`](AGENTS.md) (arquitectura, convenciones y restricciones no negociables).
+- Leé [`SPEC.md`](SPEC.md) (qué hace, cómo se comporta y sus restricciones técnicas).
 - `SPEC.md` es un documento vivo: si algo no coincide con el código, gana el código. Corregir la spec cuando cambiás comportamiento es parte del aporte.
 - Entorno: Windows 10/11, Go 1.26+, Node 20+, la CLI de Wails v3 y el runtime de WebView2.
 
@@ -65,7 +65,6 @@ Buenas coberturas para empezar: cálculo SHA-256 y caché SQLite, conversión de
 | --- | --- |
 | [`README.md`](README.md) | Instalación, configuración y solución de problemas para usuarios. |
 | [`SPEC.md`](SPEC.md) | Especificación funcional y técnica; documento vivo. |
-| [`AGENTS.md`](AGENTS.md) | Reglas de arquitectura y convenciones para agentes de IA y mantenedores. |
 | [`RELEASING.md`](RELEASING.md) | Cómo compilar y publicar una versión (solo mantenedores). |
 
 Si tu cambio altera comportamiento visible, actualizá `SPEC.md` en el mismo PR. Si cambia la versión, seguí la lista de archivos a sincronizar en [`RELEASING.md`](RELEASING.md).

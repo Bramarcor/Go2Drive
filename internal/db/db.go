@@ -36,7 +36,7 @@ func Open(path string) (*Store, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open sqlite %q: %w", path, err)
 	}
-	// Serialize all writes through a single connection per AGENTS.md §2.3.
+	// Serialize all writes through a single connection (WAL + busy_timeout).
 	sqlDB.SetMaxOpenConns(1)
 
 	if _, err := sqlDB.Exec(`PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 5000;`); err != nil {

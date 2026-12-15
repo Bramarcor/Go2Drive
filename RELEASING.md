@@ -1,6 +1,6 @@
 # RELEASING.md — Proceso de release de Go2Drive
 
-> Documento para mantenedores y agentes. Para `v0.1.0`, el código vive en `main` (GitLab) y los binarios en la rama huérfana `releases`. **Plan acordado a partir de `v0.2.0`:** migrar el proyecto a **GitHub público** y publicar binarios + feed del updater en **GitHub Releases** vía **GitHub Actions** y **SignPath Foundation** (ver [`UPDATES.md`](UPDATES.md)).
+> Documento para mantenedores. Para `v0.1.0`, el código vive en `main` (GitLab) y los binarios en la rama huérfana `releases`. **Plan acordado a partir de `v0.2.0`:** migrar el proyecto a **GitHub público** y publicar binarios + feed del updater en **GitHub Releases** vía **GitHub Actions** y **SignPath Foundation** (ver [`UPDATES.md`](UPDATES.md)).
 
 ## 1. Modelo de ramas
 
@@ -38,7 +38,7 @@ Si la versión cambia (por ejemplo de `0.1.0` a `0.2.0`), actualizá todos estos
 - `build/linux/nfpm/fpm.yaml`
 - `build/darwin/*.plist` y `build/ios/*.plist`
 - `build/android/app/build.gradle` (incluido `versionCode`)
-- `README.md`, `SPEC.md`, `AGENTS.md` y `RELEASING.md` si mencionan la versión
+- `README.md`, `SPEC.md` y `RELEASING.md` si mencionan la versión
 
 Verificá que no queden versiones viejas:
 
@@ -178,7 +178,7 @@ Después creá la Release en **Deploy → Releases → New release** y agregá e
 
 Para un proyecto privado, los links directos a assets requieren autenticación. Si necesitás descarga anónima, el proyecto debe ser público o el binario debe estar alojado en un lugar público.
 
-## 6. Reglas para agentes
+## 6. Reglas para mantenedores
 
 - **No** commitear `bin/`, `.env`, `token.json`, `frontend/dist` ni `node_modules` en `main`.
 - **No** agregar código fuente a `releases`; esa rama contiene solo binarios y metadatos.

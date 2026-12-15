@@ -8,7 +8,7 @@ Un solo ejecutable portable (`bin\go2drive.exe`, ~26 MB), escrito en **Go + Wail
 
 > **Versión 0.1.0** — primer release.
 >
-> Documentación técnica completa: [`SPEC.md`](SPEC.md). Reglas para colaboradores y agentes: [`AGENTS.md`](AGENTS.md).
+> Documentación técnica completa: [`SPEC.md`](SPEC.md). Guía de contribución: [`CONTRIBUTING.md`](CONTRIBUTING.md).
 >
 > Desarrollado con Antigravity, Claude Code y OpenCode — ver [Créditos](#créditos-y-herramientas).
 
@@ -346,7 +346,7 @@ go test ./internal/processor/ -run TestSingleFileMode -v
 
 Tests en `auth`, `browser`, `cli`, `config`, `db`, `drive`, `fileicons`, `ipc`, `processor`, `ui` y `win32`.
 
-Convenciones principales: Go sin CGO, errores con contexto, escritura atómica de `config.json`/`token.json`, un paquete a la vez y bindings regenerados al cambiar la API de UI. El resto está en [`AGENTS.md`](AGENTS.md).
+Convenciones principales: Go sin CGO, errores con contexto, escritura atómica de `config.json`/`token.json`, un paquete a la vez y bindings regenerados al cambiar la API de UI. El resto está en [`CONTRIBUTING.md`](CONTRIBUTING.md) y [`SPEC.md`](SPEC.md).
 
 ## Solución de problemas
 
@@ -392,5 +392,5 @@ El trabajo asistido por IA se realizó con el modelo **DeepSeek V4.1 Flash 1017*
 
 ---
 
-**Documentación:** [`SPEC.md`](SPEC.md) (especificación técnica) · [`AGENTS.md`](AGENTS.md) (reglas de desarrollo) · [`RELEASING.md`](RELEASING.md) (proceso de release) · [`UPDATES.md`](UPDATES.md) (sistema de actualizaciones).
+**Documentación:** [`SPEC.md`](SPEC.md) (especificación técnica) · [`CONTRIBUTING.md`](CONTRIBUTING.md) (guía de contribución) · [`RELEASING.md`](RELEASING.md) (proceso de release) · [`UPDATES.md`](UPDATES.md) (sistema de actualizaciones).
 **Licencia:** [MIT](LICENSE) © 2026 Bramarcor.
