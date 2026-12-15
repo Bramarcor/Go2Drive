@@ -1,6 +1,6 @@
 # UPDATES.md — Sistema de actualizaciones de Go2Drive
 
-> **Estado:** núcleo del updater (Hito 2), integración Wails/UI/tray/E2E local (Hito 3), pipeline CI/artefactos firmados + releases `v0.2.0`/`v0.2.1` publicados y validados (Hito 4) y sitio GitHub Pages + Code signing policy + política de privacidad publicados (Hito 5, requisitos de postulación) implementados; firma Authenticode pendiente de aprobación de SignPath Foundation. Este documento es la fuente de verdad para las próximas sesiones de trabajo.
+> **Estado:** núcleo del updater (Hito 2), integración Wails/UI/tray/E2E local (Hito 3), pipeline CI/artefactos firmados + releases `v0.2.0`/`v0.2.1` publicados y validados (Hito 4), sitio GitHub Pages + Code signing policy + política de privacidad publicados y formulario enviado a SignPath Foundation + integración de firma preparada en el workflow (apagada) (Hito 5) implementados; firma Authenticode pendiente de aprobación de SignPath Foundation. Este documento es la fuente de verdad para las próximas sesiones de trabajo.
 > **Rama:** `main` · **Base:** `0.2.1` · **Actualizado:** 2026-12-15
 > **Alcance:** cómo una instalación existente detecta, descarga, verifica e instala un release nuevo sin reinstalar, sin UAC y sin tocar el registro.
 > **Estrategia acordada:** migrar el repositorio a **GitHub público**, usar **GitHub Releases** como canal de distribución/feed del updater y postular a **SignPath Foundation** (gratuito para proyectos Open Source) para firmar cada `.exe` automáticamente desde **GitHub Actions** (`windows-latest`).
@@ -184,6 +184,16 @@ SignPath Foundation exige portada, página de descarga, **Code signing policy** 
 - Cada `release-notes/vX.Y.Z.md` debe incluir la línea **Code signing policy** con la frase y el link al sitio (validado por `release:prepare`).
 - El estado actual ("pendiente de aprobación") se actualiza en `README.md`, `docs/*.html`, `CODE_SIGNING.md` cuando SignPath apruebe la suscripción.
 
+#### Integración preparada en CI (apagada hasta aprobación)
+
+- `.signpath/artifact-configuration.xml`: `<pe-file path="go2drive.exe" product-name="Go2Drive" product-version="${version}" company-name="Bramarcor">` + `<authenticode-sign />`; parámetro `version` obligatorio.
+- `.github/workflows/release.yml`:
+  - Permiso `actions: read`.
+  - Paso **Detect SignPath configuration**: si existen `SIGNPATH_API_TOKEN` y `SIGNPATH_ORGANIZATION_ID`, define `SIGNPATH_ENABLED=true`; si no existe ninguno, `false` (publica sin firmar como antes); si existe solo uno, falla.
+  - Si está activo: `actions/upload-artifact@v7` (`archive: false`, name `go2drive-unsigned`) → `signpath/github-action-submit-signing-request@v3` (`project-slug` default `go2drive`, `signing-policy-slug` default `release-signing`, `artifact-configuration-slug` default `go2drive-release`, sobreescribibles con variables `SIGNPATH_*_SLUG`, `wait-for-completion: true`, timeout 3600 s, `output-artifact-directory: dist/signed`, `skip-decompress: true`, `parameters: version: "${{ env.RELEASE_VERSION }}"`) → **Verify Authenticode signature** en PowerShell (`Status=Valid`, firmante contiene `SignPath Foundation`, `TimeStamperCertificate` presente, `--version` sobre el `.exe` firmado).
+  - El paso **Generate signed update manifest** usa `dist/signed/go2drive.exe` si se firmó o `bin/go2drive.exe` si no, lo copia a `dist/release/go2drive-windows-amd64.exe` y recién entonces hashea/manifiesta.
+- Checklist de activación y slugs en `.signpath/README.md`; `RELEASING.md` §4 y §6 actualizados.
+
 #### Opciones de certificado para distribución pública
 
 | Opción | Costo aproximado | Requisitos y notas |
@@ -364,6 +374,7 @@ Antes de publicar en GitHub o solicitar el alta en **SignPath Foundation**:
 | `SPEC.md` | Módulo de actualizaciones y fin de la limitación “canal de actualización”. |
 | `docs/` (nuevo) | Sitio GitHub Pages: `index.html`, `download.html`, `code-signing.html`, `privacy.html`, `assets/style.css`, `assets/appicon.svg`, `.nojekyll`. |
 | `CODE_SIGNING.md`, `PRIVACY.md` (nuevo) | Políticas públicas canónicas en Markdown (requisito de SignPath Foundation). |
+| `.signpath/artifact-configuration.xml`, `.signpath/README.md` (nuevo) | Artifact Configuration con restricciones de metadatos y checklist de activación de SignPath. |
 
 ---
 
@@ -417,6 +428,7 @@ El roadmap se divide en **5 hitos incrementales**, cada uno con alcance acotado 
 23. **Sitio público (RESUELTO):** estático en `docs/`, publicado con GitHub Pages (`main` → `/docs`) en `https://bramarcor.github.io/Go2Drive/`; sin build ni framework (HTML/CSS vanilla, español con los términos y frases exigidos por SignPath en inglés).
 24. **Políticas (RESUELTO):** `CODE_SIGNING.md` y `PRIVACY.md` en la raíz; el sitio las refleja y `README.md` las enlaza. Contacto vía GitHub Issues, sin publicar email. Estado de firma indicado como pendiente de aprobación hasta que SignPath esté activo.
 25. **Notas de release (RESUELTO):** cada `release-notes/vX.Y.Z.md` nueva incluye al pie la línea **Code signing policy** con la frase requerida y link al sitio; `release:prepare` falla si falta.
+26. **Integración CI de SignPath (RESUELTO):** preparada y apagada por defecto; se activa solo cuando existen `SIGNPATH_API_TOKEN` y `SIGNPATH_ORGANIZATION_ID`, falla si hay solo uno y deja el release sin firmar si no hay ninguno. Timeout de espera de aprobación 3600 s. Slugs por defecto `go2drive` / `release-signing` / `go2drive-release`, sobreescribibles con variables `SIGNPATH_PROJECT_SLUG`, `SIGNPATH_SIGNING_POLICY_SLUG`, `SIGNPATH_ARTIFACT_CONFIGURATION_SLUG`. La verificación posterior a la firma exige `Status=Valid`, firmante `SignPath Foundation`, timestamp RFC 3161 y `--version` correcto antes de hashear/manifestar.
 
 ---
 
@@ -474,7 +486,8 @@ El roadmap se divide en **5 hitos incrementales**, cada uno con alcance acotado 
 ### Hito 5 — Firma gratuita OSS con SignPath Foundation
 - [x] Crear sitio estático en `docs/` y habilitar GitHub Pages (`main` → `/docs`): home, descarga, Code signing policy y privacidad en `https://bramarcor.github.io/Go2Drive/`.
 - [x] Agregar `CODE_SIGNING.md` y `PRIVACY.md`, enlazarlos en `README.md` y exigir la línea *Code signing policy* en cada `release-notes/vX.Y.Z.md` (validado por `release:prepare`).
-- [ ] Postular el repositorio público de GitHub en [signpath.org/apply](https://signpath.org/apply) con las URLs del sitio (home, descarga, code signing policy, privacidad) y descripción del proyecto.
-- [ ] Una vez aprobado, vincular el conector de SignPath en GitHub y agregar `SIGNPATH_API_TOKEN` / `SIGNPATH_ORGANIZATION_ID` en GitHub Secrets.
-- [ ] Activar `signpath/github-action-submit-signing-request` en `.github/workflows/release.yml` **antes** del cálculo de `SHA256SUMS.txt` y `stable.json`.
-- [ ] **Validación:** verificar `Get-AuthenticodeSignature .\go2drive.exe` (`Valid` + timestamp) y probar descarga manual + auto-update en Windows 11 con **Smart App Control** activado sin bloqueos.
+- [x] Postular el repositorio público de GitHub en [signpath.org/apply](https://signpath.org/apply) con las URLs del sitio (home, descarga, code signing policy, privacidad) y descripción del proyecto.
+- [ ] Completar la ficha del repo en GitHub About (descripción, website y topics).
+- [x] Preparar `.signpath/artifact-configuration.xml` y los pasos condicionales de firma/verificación en `.github/workflows/release.yml` (apagados sin secretos).
+- [ ] Una vez aprobado: vincular el conector de SignPath en GitHub, configurar proyecto/Artifact Configuration/signing policy/usuario CI y agregar `SIGNPATH_API_TOKEN` / `SIGNPATH_ORGANIZATION_ID` en GitHub Secrets (ver `.signpath/README.md`).
+- [ ] **Validación:** con la firma activa, verificar `Get-AuthenticodeSignature .\go2drive-windows-amd64.exe` (`Valid` + timestamp) y probar descarga manual + auto-update en Windows 11 con **Smart App Control** activado sin bloqueos.

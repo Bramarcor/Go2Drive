@@ -200,15 +200,18 @@ Checklist (release:prepare no crea commits, tags ni publica):
   [ ] Crear el tag:       git tag -a %[2]s -m "Go2Drive %[1]s"
   [ ] Pushear el tag:     git push origin %[2]s
   [ ] Esperar el workflow "Release" (crea un Draft en GitHub Releases)
+  [ ] Si SignPath está activo: aprobar la solicitud de firma en SignPath (timeout 1 h)
   [ ] Verificar el Draft: descargar go2drive-windows-amd64.exe, SHA256SUMS.txt y stable.json(.sig)
   [ ] Verificar Authenticode + timestamp: Get-AuthenticodeSignature .\go2drive-windows-amd64.exe
   [ ] Publicar manualmente el Draft en GitHub Releases
   [ ] Probar descarga manual y auto-update en Windows 11 con Smart App Control activo
   [ ] Actualizar https://bramarcor.github.io/Go2Drive/ si cambió la información pública
+  [ ] Tras la primera release firmada: actualizar el estado en README, sitio y políticas
 
 Nota: release:prepare compila un binario local SIN firma Authenticode (preflight). La firma con
-SignPath Foundation la aplica el workflow de GitHub Actions antes de hashear y manifestar; las
-notas de release deben reflejar el estado real de la firma (pendiente o activa).
+SignPath Foundation la aplica el workflow de GitHub Actions antes de hashear y manifestar cuando
+SIGNPATH_API_TOKEN y SIGNPATH_ORGANIZATION_ID están cargados (ver .signpath/README.md); las notas
+de release deben reflejar el estado real de la firma (pendiente o activa).
 `, p.version, tag)
 	return nil
 }

@@ -28,6 +28,7 @@ go2drive/
 │   ├── win32/                  # Mutex, Registro HKCU, SendTo, Papelera (SHFileOperationW), AUMID, portapapeles
 │   └── browser/                # Escáner de perfiles Local State (Chrome/Edge/Brave) y apertura URL
 ├── docs/                       # Sitio GitHub Pages (home, descarga, Code signing policy, privacidad)
+├── .signpath/                  # Artifact Configuration y checklist de firma con SignPath Foundation
 ├── CODE_SIGNING.md             # Code signing policy canónica (requisito SignPath Foundation)
 ├── PRIVACY.md                  # Política de privacidad canónica
 └── frontend/                   # Vite + TypeScript vanilla (sin framework de UI)
@@ -78,6 +79,7 @@ go2drive/
 * Al cambiarla, actualizá también `build/config.yml`, `frontend/package.json`, `frontend/package-lock.json`, `build/windows/info.json`, `build/windows/wails.exe.manifest`, los metadatos MSIX/NSIS (`build/windows/nsis/wails_tools.nsh`), `build/android/app/build.gradle` (`versionCode` se incrementa manualmente) y los archivos de plataforma que correspondan; después validá con `wails3 task version:check`.
 * Cada release nueva requiere `release-notes/vX.Y.Z.md` con la línea *Code signing policy* obligatoria (frase de SignPath Foundation + link al sitio) y se valida localmente con `wails3 task release:prepare VERSION=X.Y.Z`; el tag `vX.Y.Z` dispara `.github/workflows/release.yml` (ver [`RELEASING.md`](RELEASING.md)). `release:prepare` falla si faltan las notas o la línea de Code signing policy.
 * Sitio público en GitHub Pages desde `docs/` (`main` → `/docs`): <https://bramarcor.github.io/Go2Drive/>. Las políticas canónicas están en `CODE_SIGNING.md` y `PRIVACY.md` y deben mantenerse sincronizadas con `docs/code-signing.html` y `docs/privacy.html`; el estado de la firma (pendiente/aprobada) se actualiza en README, sitio y políticas.
+* Firma con SignPath Foundation preparada y **apagada** en `.github/workflows/release.yml` + `.signpath/artifact-configuration.xml`: se activa solo si existen `SIGNPATH_API_TOKEN` y `SIGNPATH_ORGANIZATION_ID`; con uno solo falla y sin ninguno publica sin firmar. No cambies el orden: compilar → subir artifact sin firmar → SignPath (aprobación manual, timeout 1 h) → verificar Authenticode/timestamp/`--version` → recién entonces copiar a `dist/release/` y hashear/manifestar. Los slugs por defecto (`go2drive`, `release-signing`, `go2drive-release`) son sobreescribibles con variables `SIGNPATH_*_SLUG`; ver `.signpath/README.md`.
 * No edites la versión solo en el README: el release debe quedar coherente en todos los metadatos.
 * Para un binario distribuible usá `wails3 task build` con `GO2DRIVE_CLIENT_ID` y `GO2DRIVE_CLIENT_SECRET` en `.env` o en el entorno; no uses un `go build -H windowsgui` a secas.
 * El pipeline de release (`version:check`, `release:prepare`, `cmd/release-tool`, `.github/workflows/release.yml`) firma `stable.json` con Ed25519. El asset público es `go2drive-windows-amd64.exe`; el manifest usa URL absoluta al tag y `publishedAt` = hora UTC del workflow. El workflow deja un Draft Release que el mantenedor publica manualmente; no reutilices versiones publicadas.

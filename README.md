@@ -389,7 +389,7 @@ Convenciones principales: Go sin CGO, errores con contexto, escritura atómica d
 
 Sitios oficiales: [SignPath.io](https://about.signpath.io) · [SignPath Foundation](https://signpath.org).
 
-- **Estado:** alta del proyecto en SignPath Foundation pendiente de aprobación. Cuando la suscripción esté activa, cada release oficial se firmará con Authenticode + timestamp RFC 3161 en el workflow de GitHub Actions, después de compilar y antes de generar `SHA256SUMS.txt` y `stable.json`/`.sig`.
+- **Estado:** alta del proyecto en SignPath Foundation pendiente de aprobación. La integración ya está preparada en `.github/workflows/release.yml` + `.signpath/artifact-configuration.xml`, pero permanece apagada hasta cargar `SIGNPATH_API_TOKEN` y `SIGNPATH_ORGANIZATION_ID`: sin ambos secretos el workflow publica sin firmar; con ambos firma con Authenticode + timestamp RFC 3161 después de compilar y antes de generar `SHA256SUMS.txt` y `stable.json`/`.sig` (ver [`.signpath/README.md`](.signpath/README.md)).
 - **Alcance:** solo `go2drive-windows-amd64.exe` compilado en `windows-latest` desde este repositorio. No se firman builds locales ni forks.
 - **Roles:** Authors/Committers, Reviewers y Approvers: [Bramarcor](https://github.com/Bramarcor) (mantenedor único, MFA activo en GitHub y SignPath). Cada release requiere aprobación manual de la solicitud de firma.
 - **Verificación:** `Get-AuthenticodeSignature .\go2drive-windows-amd64.exe` debe devolver `Status: Valid`, firmante **SignPath Foundation** y `TimeStamperCertificate` presente. El hash SHA-256 debe coincidir con `SHA256SUMS.txt` y `stable.json`, cuyo manifest además está firmado con Ed25519.
@@ -409,11 +409,11 @@ Go2Drive solo se comunica por red con la API de Google Drive de la cuenta del us
 | GitHub público, licencia MIT y metadatos definitivos | ✅ Implementado |
 | Pipeline de releases en GitHub Actions (`version:check`, `release:prepare`, `release.yml`) | ✅ Implementado y validado (Hito 4): `v0.2.0` y `v0.2.1` publicados; auto-actualización `0.2.0 → 0.2.1` verificada |
 | Sitio GitHub Pages, Code signing policy y política de privacidad | ✅ Publicados en `docs/` (<https://bramarcor.github.io/Go2Drive/>) |
-| Firma OSS con Authenticode (SignPath Foundation) | 🚧 Sitio y requisitos listos; alta en SignPath pendiente de aprobación (Hito 5, [`UPDATES.md`](UPDATES.md)) |
+| Firma OSS con Authenticode (SignPath Foundation) | 🚧 Sitio, requisitos e integración de workflow listos (apagada); alta en SignPath pendiente de aprobación (Hito 5, [`UPDATES.md`](UPDATES.md)) |
 
 Limitaciones: solo Windows, una cuenta a la vez, cola en memoria, sin vigilancia de carpetas, sin historial en la UI y UI solo en español.
 
-Próximos pasos: completar el alta en SignPath Foundation e integrar la firma Authenticode en el workflow (Hito 5 de [`UPDATES.md`](UPDATES.md)), persistir la cola, múltiples cuentas, vigilancia de carpetas, historial en la UI e i18n.
+Próximos pasos: completar el alta en SignPath Foundation y cargar los secretos para activar la firma Authenticode ya integrada en el workflow (Hito 5 de [`UPDATES.md`](UPDATES.md)), persistir la cola, múltiples cuentas, vigilancia de carpetas, historial en la UI e i18n.
 
 ## Créditos y herramientas
 

@@ -128,9 +128,10 @@ El workflow `.github/workflows/release.yml` se ejecuta en `windows-latest` al pu
 2. Instala Go 1.27.5, Node, Wails CLI `v3.1.0`, dependencias del frontend y de `build/icon-work`, y construye `frontend/dist` para `go:embed`.
 3. Corre `go vet`, `go test`, verificación de bindings y E2E del updater.
 4. Compila con `GO2DRIVE_CLIENT_ID` / `GO2DRIVE_CLIENT_SECRET` y verifica el mensaje de credenciales embebidas.
-5. Copia `bin/go2drive.exe` a `dist/release/go2drive-windows-amd64.exe`.
-6. Genera `stable.json`, `stable.json.sig` y `SHA256SUMS.txt` con `cmd/release-tool` usando `UPDATER_ED25519_KEY`. El manifest usa URL absoluta al tag y digest SHA-256 del `.exe`.
-7. Crea un **Draft Release** (o reutiliza uno existente en borrador; si ya está publicado, falla) y sube los assets en orden: `.exe`, `SHA256SUMS.txt`, `stable.json`, `stable.json.sig`.
+5. Detecta si SignPath está configurado: si existen `SIGNPATH_API_TOKEN` y `SIGNPATH_ORGANIZATION_ID`, sube `bin/go2drive.exe` como artifact (`archive: false`), envía la solicitud de firma (`release-signing`), espera la aprobación manual (timeout 1 h), descarga el binario firmado en `dist/signed/` y verifica `Get-AuthenticodeSignature` (`Valid`, firmante SignPath Foundation, timestamp RFC 3161) y `--version`. Si no existen ambos secretos, sigue sin firmar; si existe solo uno, falla. Detalle en [`.signpath/README.md`](.signpath/README.md).
+6. Copia el binario definitivo (firmado si SignPath está activo; si no, `bin/go2drive.exe`) a `dist/release/go2drive-windows-amd64.exe`.
+7. Genera `stable.json`, `stable.json.sig` y `SHA256SUMS.txt` con `cmd/release-tool` usando `UPDATER_ED25519_KEY`. El manifest usa URL absoluta al tag y digest SHA-256 del `.exe` definitivo (si se firmó, el SHA-256 es del binario ya firmado).
+8. Crea un **Draft Release** (o reutiliza uno existente en borrador; si ya está publicado, falla) y sube los assets en orden: `.exe`, `SHA256SUMS.txt`, `stable.json`, `stable.json.sig`.
 
 El workflow **no publica** el Release. El mantenedor debe:
 
@@ -171,13 +172,19 @@ Requisitos ya publicados para la postulación a SignPath Foundation:
 - `CODE_SIGNING.md` y `PRIVACY.md` en la raíz del repo, enlazados desde `README.md` y desde el sitio.
 - Las páginas de release deben enlazar la Code signing policy (ver §2.2).
 
+La integración ya está preparada en el repo y permanece **apagada** mientras no existan los secretos de SignPath:
+
+- `.signpath/artifact-configuration.xml`: firma `go2drive.exe` con Authenticode exigiendo `product-name="Go2Drive"`, `product-version="${version}"` y `company-name="Bramarcor"`.
+- `.github/workflows/release.yml`: sube `bin/go2drive.exe` con `actions/upload-artifact` (`archive: false`), llama a `signpath/github-action-submit-signing-request@v3` (timeout de aprobación 1 h), verifica `Get-AuthenticodeSignature` (`Valid`, firmante SignPath Foundation, timestamp RFC 3161) y `--version`, y recién entonces copia el binario firmado a `dist/release/` para hashear y manifestar. Sin `SIGNPATH_API_TOKEN`/`SIGNPATH_ORGANIZATION_ID` publica sin firmar; con solo uno de los dos falla.
+- Variables opcionales (si los slugs difieren de los defaults): `SIGNPATH_PROJECT_SLUG` (default `go2drive`), `SIGNPATH_SIGNING_POLICY_SLUG` (`release-signing`), `SIGNPATH_ARTIFACT_CONFIGURATION_SLUG` (`go2drive-release`).
+- Checklist y comportamiento completo en [`.signpath/README.md`](.signpath/README.md).
+
 Cuando SignPath Foundation apruebe el repositorio:
 
-- Configurar en SignPath el proyecto, la Artifact Configuration con restricciones de metadatos (`product-name="Go2Drive"`, `product-version="${version}"`), la signing policy `release-signing`, el conector GitHub y la GitHub App de SignPath.
-- Agregar `SIGNPATH_API_TOKEN` / `SIGNPATH_ORGANIZATION_ID` en GitHub Secrets y el paso `signpath/github-action-submit-signing-request` en `.github/workflows/release.yml`, subiendo antes el `.exe` sin firmar con `actions/upload-artifact` (`archive: false`).
-- El paso de firma debe ir **después** de compilar `go2drive.exe` y **antes** de copiarlo a `dist/release/`, calcular `SHA256SUMS.txt` y generar `stable.json`/`.sig`. Firmar modifica el `.exe` y cambia su SHA-256. El job espera la aprobación manual de la solicitud (timeout ampliado, p. ej. 1 h).
-- Verificar con `Get-AuthenticodeSignature .\go2drive-windows-amd64.exe` que el estado sea `Valid`, que el firmante sea SignPath Foundation y que tenga timestamp RFC 3161.
-- Actualizar el estado en `README.md`, `docs/*.html`, `CODE_SIGNING.md`, `SPEC.md`, `UPDATES.md` y `AGENTS.md` para reflejar la firma activa.
+- Instalar la SignPath GitHub App y vincular el conector GitHub al proyecto; configurar el proyecto (`go2drive`), la Artifact Configuration (`go2drive-release`), la signing policy `release-signing` con aprobación manual y un usuario CI *Submitter* con API token.
+- Cargar `SIGNPATH_API_TOKEN` y `SIGNPATH_ORGANIZATION_ID` en GitHub Actions; ajustar las variables de slugs si hace falta.
+- Hacer una release nueva, aprobar la solicitud en SignPath dentro de la hora y verificar con `Get-AuthenticodeSignature .\go2drive-windows-amd64.exe` (`Valid`, firmante SignPath Foundation, `TimeStamperCertificate` presente).
+- Actualizar el estado en `README.md`, `docs/*.html`, `CODE_SIGNING.md`, `SPEC.md`, `UPDATES.md`, `AGENTS.md` y `.signpath/README.md` para reflejar la firma activa.
 - Probar descarga manual y auto-update en Windows 11 con **Smart App Control** activado sin bloqueos.
 
 ## 7. Reglas para agentes y mantenedores
