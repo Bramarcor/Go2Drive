@@ -26,6 +26,16 @@ func TestParseArgs(t *testing.T) {
 			want: Action{Mode: ModeUninstall},
 		},
 		{
+			name: "version enters version mode",
+			args: []string{"--version"},
+			want: Action{Mode: ModeVersion},
+		},
+		{
+			name: "self-test enters self-test mode",
+			args: []string{"--self-test"},
+			want: Action{Mode: ModeSelfTest},
+		},
+		{
 			name: "COM embedding flag starts daemon",
 			args: []string{"-Embedding"},
 			want: Action{Mode: ModeDaemon, Minimized: false},
@@ -45,4 +55,19 @@ func TestParseArgs(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestHandleEarlyExitVersionAndSelfTest(t *testing.T) {
+	t.Run("version", func(t *testing.T) {
+		handled, minimized, err := HandleEarlyExit([]string{"--version"})
+		if !handled || minimized || err != nil {
+			t.Fatalf("HandleEarlyExit(--version) = (%v, %v, %v), want (true, false, nil)", handled, minimized, err)
+		}
+	})
+	t.Run("self-test", func(t *testing.T) {
+		handled, minimized, err := HandleEarlyExit([]string{"--self-test"})
+		if !handled || minimized || err != nil {
+			t.Fatalf("HandleEarlyExit(--self-test) = (%v, %v, %v), want (true, false, nil)", handled, minimized, err)
+		}
+	})
 }

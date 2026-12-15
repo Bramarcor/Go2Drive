@@ -10,7 +10,9 @@ import (
 	"time"
 
 	"go2drive/internal/config"
+	"go2drive/internal/db"
 	"go2drive/internal/ipc"
+	"go2drive/internal/version"
 	"go2drive/internal/win32"
 )
 
@@ -21,6 +23,8 @@ const (
 	ModeDaemon Mode = iota
 	ModeFile
 	ModeUninstall
+	ModeVersion
+	ModeSelfTest
 )
 
 // Action describes the parsed CLI invocation.
@@ -38,6 +42,14 @@ func ParseArgs(args []string) Action {
 			continue
 		}
 		switch trimmed {
+		case "--version":
+			return Action{
+				Mode: ModeVersion,
+			}
+		case "--self-test":
+			return Action{
+				Mode: ModeSelfTest,
+			}
 		case "--minimized":
 			return Action{
 				Mode:      ModeDaemon,
@@ -76,9 +88,84 @@ func HandleEarlyExit(args []string) (handled bool, minimized bool, err error) {
 		return true, false, ipc.SendFileAndWaitAck(action.FilePath)
 	case ModeUninstall:
 		return true, false, runUninstall()
+	case ModeVersion:
+		fmt.Println(version.Version)
+		return true, false, nil
+	case ModeSelfTest:
+		if err := runSelfTest(); err != nil {
+			return true, false, fmt.Errorf("self-test: %w", err)
+		}
+		fmt.Println("self-test ok")
+		return true, false, nil
 	default:
 		return false, action.Minimized, nil
 	}
+}
+
+// runSelfTest validates the core runtime dependencies in an isolated temporary
+// directory without touching the user's data, Wails, or the running daemon.
+func runSelfTest() error {
+	dir, err := os.MkdirTemp("", "go2drive-self-test-*")
+	if err != nil {
+		return fmt.Errorf("create temp dir: %w", err)
+	}
+	defer func() { _ = os.RemoveAll(dir) }()
+
+	cfgPath := config.ConfigPath(dir)
+	cfg, err := config.Load(cfgPath)
+	if err != nil {
+		return fmt.Errorf("config load: %w", err)
+	}
+	if !cfg.AutoCheckUpdates || cfg.UpdateChannel != "stable" {
+		return fmt.Errorf("config defaults not initialized: auto_check_updates=%v update_channel=%q", cfg.AutoCheckUpdates, cfg.UpdateChannel)
+	}
+	cfg.RootFolderName = "Go2Drive Self Test"
+	if err := config.Save(cfgPath, cfg); err != nil {
+		return fmt.Errorf("config save: %w", err)
+	}
+	reloaded, err := config.Load(cfgPath)
+	if err != nil {
+		return fmt.Errorf("config reload: %w", err)
+	}
+	if reloaded.RootFolderName != cfg.RootFolderName {
+		return fmt.Errorf("config round-trip mismatch: got %q", reloaded.RootFolderName)
+	}
+
+	store, err := db.Open(config.DBPath(dir))
+	if err != nil {
+		return fmt.Errorf("sqlite open: %w", err)
+	}
+	if err := store.Close(); err != nil {
+		return fmt.Errorf("sqlite close: %w", err)
+	}
+
+	pipeName := fmt.Sprintf(`\\.\pipe\Go2DriveSelfTest_%d_%d`, os.Getpid(), time.Now().UnixNano())
+	shown := make(chan struct{}, 1)
+	srv, err := ipc.NewServer(pipeName, ipc.Handlers{
+		OnShowConfig: func() {
+			select {
+			case shown <- struct{}{}:
+			default:
+			}
+		},
+	}, nil)
+	if err != nil {
+		return fmt.Errorf("pipe server: %w", err)
+	}
+	defer func() { _ = srv.Close() }()
+
+	if err := ipc.SendMessage(pipeName, ipc.Message{
+		Type:    ipc.MsgCommand,
+		Command: ipc.CmdShowConfig,
+	}, 2*time.Second, 2*time.Second); err != nil {
+		return fmt.Errorf("pipe round-trip: %w", err)
+	}
+	select {
+	case <-shown:
+	case <-time.After(2 * time.Second):
+		return errors.New("pipe handler was not invoked")
+	}
+	return nil
 }
 
 // runUninstall asks a running daemon to quit, waits for it to release its
