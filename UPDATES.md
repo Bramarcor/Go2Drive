@@ -1,6 +1,6 @@
 # UPDATES.md — Sistema de actualizaciones de Go2Drive
 
-> **Estado:** núcleo del updater (Hito 2) implementado; integración Wails/UI/pipeline pendiente (Hitos 3-5). Este documento es la fuente de verdad para las próximas sesiones de trabajo.
+> **Estado:** núcleo del updater (Hito 2) e integración Wails/UI/tray/E2E local (Hito 3) implementados; pipeline CI y firma pendientes (Hitos 4-5). Este documento es la fuente de verdad para las próximas sesiones de trabajo.
 > **Rama:** `Update-functionality` · **Base:** `0.1.0` · **Actualizado:** 2026-12-14
 > **Alcance:** cómo una instalación existente detecta, descarga, verifica e instala un release nuevo sin reinstalar, sin UAC y sin tocar el registro.
 > **Estrategia acordada:** migrar el repositorio a **GitHub público**, usar **GitHub Releases** como canal de distribución/feed del updater y postular a **SignPath Foundation** (gratuito para proyectos Open Source) para firmar cada `.exe` automáticamente desde **GitHub Actions** (`windows-latest`).
@@ -371,6 +371,17 @@ El roadmap se divide en **5 hitos incrementales**, cada uno con alcance acotado 
 3. **UX de instalación (RESUELTO):** solo aviso en UI/tray + botón “Reiniciar y actualizar”; el usuario decide cuándo reiniciar.
 4. **Firma del feed (RESUELTO):** manifest completo firmado (`stable.json` + `stable.json.sig`) con provider propio (`internal/update/feed.go`); `stable.json.sig` se verifica sobre los bytes exactos del manifest antes de parsearlo.
 
+### Decisiones de implementación del Hito 3 (RESUELTAS)
+
+5. **Contrato UI (RESUELTO):** snapshot propio `update.UpdateState` devuelto por `GetUpdateState()` y emitido en `update:state`; el progreso se emite en `update:progress`. Métodos bloqueantes (`CheckForUpdates`, `DownloadUpdate`, `InstallUpdate(force)`, `SkipVersion`, `OpenManualDownload`, `ConsumeUpdateFocus`).
+6. **Orquestación (RESUELTO):** `internal/update.Manager` envuelve al updater de Wails, persiste `update-state.json`, administra el ticker propio, skip/notify y hooks; `internal/ui/service.go` delega y `main.go` conecta tray/notificar/eventos.
+7. **Cola ocupada (RESUELTO):** `Queue.Busy()` cuenta workers activos y trabajos en cola (no archivos retenidos esperando login). `InstallUpdate(false)` devuelve `update.ErrQueueBusy`; la UI pide confirmación y reintenta con `force=true`.
+8. **Skip y notificaciones (RESUELTO):** “Más tarde” persiste `SkippedVersion` y llama a `app.Updater.SkipVersion`; “Buscar actualizaciones” manual limpia el skip. `NotifiedVersion` se persiste para mostrar el toast una sola vez por versión y solo en chequeos automáticos.
+9. **Chequeo automático y canal (RESUELTO):** `app.Updater.Init` usa `CheckInterval: 0`; `Manager.SetAutoCheck` corre un ticker propio (20 s inicial, 6 h) que solo ejecuta `Check` y avisa (no descarga). `auto_check_updates=false` apaga solo lo automático; el botón manual sigue disponible. El canal queda fijo en `stable`.
+10. **Tray y toast (RESUELTO):** el ítem dinámico del tray y el clic en el toast abren la configuración en la tarjeta **Actualizaciones** (vía `FocusUpdates`/`ConsumeUpdateFocus` y evento `update:open`); nunca reinician directamente.
+11. **Carpeta no escribible (RESUELTO):** `canSelfUpdate=false` oculta los botones de auto-update y muestra “Descargar manualmente”, que abre `https://github.com/Bramarcor/Go2Drive/releases/latest`.
+12. **E2E local (RESUELTO):** `version.Version`, `DefaultFeedURL` y `publicKeyBase64` son variables sobreescribibles con `-ldflags -X` solo para builds de prueba; `task release:e2e` compila dos versiones contra un `httptest` local y valida swap/relanzamiento real por helper, firma inválida y digest corrupto. En terminales con Job de Windows sin `CREATE_BREAKAWAY_FROM_JOB`, el test invoca el modo helper directamente tras la descarga verificada (el swap y relanzamiento siguen siendo los reales).
+
 ---
 
 ## 12. Evidencia técnica consultada
@@ -409,10 +420,10 @@ El roadmap se divide en **5 hitos incrementales**, cada uno con alcance acotado 
 - [x] **Validación:** `go test ./internal/update/... ./internal/config/... ./internal/cli/...`, `go vet ./...`, `go test ./...` y probar `bin\go2drive.exe --version` / `--self-test`.
 
 ### Hito 3 — Integración Wails, UI, tray y E2E local
-- [ ] Agregar `updater.HandleHelperMode()` al inicio de `main.go` (antes del mutex) e inicializar `app.Updater` con `WindowNone`.
-- [ ] Exponer `Busy()` en `internal/processor/processor.go`.
-- [ ] Exponer métodos y eventos en `internal/ui/service.go`, tarjeta **Actualizaciones** en `frontend/` (`index.html`, `src/main.ts`), ítem dinámico en `internal/tray/tray.go` y toast único por versión en `internal/notify`.
-- [ ] **Validación:** `wails3 generate bindings`, `npm run build`, `go vet ./...`, `go test ./...`, `wails3 task build` + test E2E local del swap (happy path, firma inválida, digest corrupto/rollback, cola ocupada y carpeta no escribible).
+- [x] Agregar `updater.HandleHelperMode()` al inicio de `main.go` (antes del mutex) e inicializar `app.Updater` con `WindowNone`.
+- [x] Exponer `Busy()` en `internal/processor/processor.go`.
+- [x] Exponer métodos y eventos en `internal/ui/service.go`, tarjeta **Actualizaciones** en `frontend/` (`index.html`, `src/main.ts`), ítem dinámico en `internal/tray/tray.go` y toast único por versión en `internal/notify`.
+- [x] **Validación:** `wails3 generate bindings -clean=true -ts -i`, `npm run build`, `go vet ./...`, `go test ./...`, `CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -ldflags="-H windowsgui" -o bin/go2drive.exe .` y `wails3 task release:e2e` (happy path con swap/relanzamiento por helper, firma inválida y digest corrupto; cola ocupada y carpeta no escribible cubiertos por tests unitarios de `Manager`/`DirWritable`).
 
 ### Hito 4 — Pipeline CI en GitHub Actions y lanzamiento `v0.2.0`
 - [ ] Agregar tareas `version:check` y `release:prepare` en `Taskfile.yml`.

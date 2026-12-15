@@ -374,13 +374,13 @@ Convenciones principales: Go sin CGO, errores con contexto, escritura atómica d
 | --- | --- |
 | Hitos 1-4: esqueleto, IPC/tray, OAuth2/Drive, Windows/toasts, UI y desinstalación | ✅ Implementado |
 | Release `0.1.0` con build de producción | ✅ Implementado (build local verificado) |
-| Canal de actualizaciones (feed firmado y swap in-place) | 📝 Diseñado, pendiente de implementación ([`UPDATES.md`](UPDATES.md)) |
+| Canal de actualizaciones (feed firmado, UI/tray y swap in-place) | ✅ Implementado ([`UPDATES.md`](UPDATES.md)); publicación vía CI pendiente (Hitos 4-5) |
 | GitHub público, licencia MIT y metadatos definitivos | ✅ Implementado |
 | Firma OSS (SignPath) y pipeline de releases en GitHub Actions | 🚧 Planificado ([`UPDATES.md`](UPDATES.md)) |
 
 Limitaciones: solo Windows, una cuenta a la vez, cola en memoria, sin vigilancia de carpetas, sin historial en la UI y UI solo en español.
 
-Próximos pasos: persistir la cola, múltiples cuentas, vigilancia de carpetas, historial en la UI, firma de código, canal de actualización (ver [`UPDATES.md`](UPDATES.md)) e i18n.
+Próximos pasos: persistir la cola, múltiples cuentas, vigilancia de carpetas, historial en la UI, publicación del canal de actualizaciones vía CI y firma de código (Hitos 4-5 de [`UPDATES.md`](UPDATES.md)) e i18n.
 
 ## Créditos y herramientas
 

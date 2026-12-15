@@ -16,6 +16,9 @@ import * as browser$0 from "../browser/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
 import * as config$0 from "../config/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as update$0 from "../update/models.js";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -30,10 +33,32 @@ export function BeginLogin(): $CancellablePromise<void> {
 }
 
 /**
+ * CheckForUpdates runs a manual manifest check (clearing any skipped version).
+ */
+export function CheckForUpdates(): $CancellablePromise<void> {
+    return $Call.ByID(2127751158);
+}
+
+/**
  * ClearHistory deletes every row from history.db and refreshes the tray submenu.
  */
 export function ClearHistory(): $CancellablePromise<void> {
     return $Call.ByID(3969717708);
+}
+
+/**
+ * ConsumeUpdateFocus reports whether the settings window should open on the
+ * Updates card and resets the flag.
+ */
+export function ConsumeUpdateFocus(): $CancellablePromise<boolean> {
+    return $Call.ByID(2363788278);
+}
+
+/**
+ * DownloadUpdate downloads and stages the available release.
+ */
+export function DownloadUpdate(): $CancellablePromise<void> {
+    return $Call.ByID(3085637334);
 }
 
 /**
@@ -55,6 +80,21 @@ export function GetConfig(): $CancellablePromise<config$0.Config> {
  */
 export function GetRecentFiles(): $CancellablePromise<$models.RecentHistory[] | null> {
     return $Call.ByID(553599625);
+}
+
+/**
+ * GetUpdateState returns the current updater snapshot.
+ */
+export function GetUpdateState(): $CancellablePromise<update$0.UpdateState> {
+    return $Call.ByID(1291513873);
+}
+
+/**
+ * InstallUpdate restarts into the staged update. When uploads are active it
+ * returns update.ErrQueueBusy unless force is true.
+ */
+export function InstallUpdate(force: boolean): $CancellablePromise<void> {
+    return $Call.ByID(3358687675, force);
 }
 
 /**
@@ -83,6 +123,13 @@ export function OpenDataDir(): $CancellablePromise<void> {
  */
 export function OpenDefaultAppsSettings(): $CancellablePromise<void> {
     return $Call.ByID(596545501);
+}
+
+/**
+ * OpenManualDownload opens the GitHub Releases page for manual downloads.
+ */
+export function OpenManualDownload(): $CancellablePromise<void> {
+    return $Call.ByID(507742493);
 }
 
 /**
@@ -118,4 +165,11 @@ export function SaveConfig($in: config$0.Config): $CancellablePromise<void> {
  */
 export function SetPaused(paused: boolean): $CancellablePromise<void> {
     return $Call.ByID(1034946943, paused);
+}
+
+/**
+ * SkipVersion omits an available version from future automatic notifications.
+ */
+export function SkipVersion(version: string): $CancellablePromise<void> {
+    return $Call.ByID(68304500, version);
 }

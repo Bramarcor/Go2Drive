@@ -40,10 +40,11 @@ type Notifier struct {
 	logger *slog.Logger
 	svc    *notifications.NotificationService
 
-	mu       sync.Mutex
-	copyLink func(link string) error
-	openLink func(link string) error
-	retry    func(path string) error
+	mu              sync.Mutex
+	copyLink        func(link string) error
+	openLink        func(link string) error
+	retry           func(path string) error
+	updateAvailable func() error
 
 	categoriesOnce sync.Once
 	seq            atomic.Uint64
@@ -107,6 +108,31 @@ func (n *Notifier) SetRetryHandler(fn func(path string) error) {
 	n.mu.Lock()
 	n.retry = fn
 	n.mu.Unlock()
+}
+
+// SetUpdateClickHandler registers the callback invoked when the update toast
+// body is clicked.
+func (n *Notifier) SetUpdateClickHandler(fn func() error) {
+	if n == nil {
+		return
+	}
+	n.mu.Lock()
+	n.updateAvailable = fn
+	n.mu.Unlock()
+}
+
+// UpdateAvailable shows an informational toast about a new version. Clicking
+// it opens the Updates card in the settings window.
+func (n *Notifier) UpdateAvailable(version string) error {
+	if n == nil || n.svc == nil {
+		return nil
+	}
+	return n.send(notifications.NotificationOptions{
+		ID:    n.nextID("update"),
+		Title: "Actualización disponible",
+		Body:  fmt.Sprintf("Go2Drive v%s está listo para descargar. Hacé clic para ver los detalles.", version),
+		Data:  map[string]interface{}{"update": version},
+	})
 }
 
 // Progress shows the "Subiendo archivo..." toast.
@@ -232,6 +258,7 @@ func (n *Notifier) onResponse(result notifications.NotificationResult) {
 	copyLink := n.copyLink
 	openLink := n.openLink
 	retry := n.retry
+	updateAvailable := n.updateAvailable
 	n.mu.Unlock()
 
 	response := result.Response
@@ -255,6 +282,14 @@ func (n *Notifier) onResponse(result notifications.NotificationResult) {
 			n.logger.Error("toast retry failed", "path", path, "error", err)
 		}
 	case notifications.DefaultActionIdentifier:
+		if _, isUpdate := data["update"]; isUpdate {
+			if updateAvailable != nil {
+				if err := updateAvailable(); err != nil {
+					n.logger.Error("toast open update failed", "error", err)
+				}
+			}
+			return
+		}
 		link, _ := data["link"].(string)
 		if link == "" || openLink == nil {
 			return

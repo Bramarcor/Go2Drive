@@ -13,6 +13,7 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/services/notifications"
+	"github.com/wailsapp/wails/v3/pkg/updater"
 
 	"go2drive/internal/auth"
 	"go2drive/internal/browser"
@@ -25,6 +26,7 @@ import (
 	"go2drive/internal/processor"
 	"go2drive/internal/tray"
 	"go2drive/internal/ui"
+	"go2drive/internal/update"
 	"go2drive/internal/version"
 	"go2drive/internal/win32"
 )
@@ -36,6 +38,11 @@ var assets embed.FS
 var trayIcon []byte
 
 func main() {
+	// The updater re-executes this binary as a swap helper while the parent
+	// daemon is still alive. It must run before the single-instance mutex and
+	// before the CLI fast path.
+	updater.HandleHelperMode()
+
 	// Evaluate CLI arguments before initializing Wails, WebView2, SQLite, or SystemTray.
 	handled, minimized, err := cli.HandleEarlyExit(os.Args[1:])
 	if handled {
@@ -141,6 +148,7 @@ func main() {
 
 	var pipeServer *ipc.Server
 	var procQueue *processor.Queue
+	var updateMgr *update.Manager
 
 	app := application.New(application.Options{
 		// Name doubles as the AppUserModelID used by the Wails notifications
@@ -171,6 +179,9 @@ func main() {
 	})
 
 	cleanup := func() {
+		if updateMgr != nil {
+			updateMgr.Close()
+		}
 		if procQueue != nil {
 			procQueue.Close()
 		}
@@ -280,6 +291,59 @@ func main() {
 
 	procQueue = processor.NewQueue(authMgr, driveClient, cfg, logger, postActions)
 
+	// Initialize the native Wails updater in headless mode. Background polling
+	// is owned by update.Manager with CheckInterval=0 so auto_check_updates can
+	// be toggled at runtime.
+	feedProvider, feedErr := update.NewFeed(update.DefaultFeedURL, update.PublicKey)
+	if feedErr != nil {
+		logger.Warn("updater feed configuration failed", "error", feedErr)
+	} else if initErr := app.Updater.Init(updater.Config{
+		CurrentVersion: version.Version,
+		Providers:      []updater.Provider{feedProvider.WithChannel(update.DefaultChannel)},
+		CheckInterval:  0,
+		Window:         updater.WindowNone,
+	}); initErr != nil {
+		logger.Warn("updater initialization failed", "error", initErr)
+	} else {
+		updateMgr = update.NewManager(update.ManagerConfig{
+			Updater:        app.Updater,
+			StatePath:      update.StatePath(dataDir),
+			CurrentVersion: version.Version,
+			Logger:         logger,
+			Emit: func(name string, data any) {
+				app.Event.Emit(name, data)
+			},
+			Subscribe: func(name string, cb func(any)) func() {
+				return app.Event.On(name, func(e *application.CustomEvent) {
+					cb(e.Data)
+				})
+			},
+			QueueBusy: procQueue.Busy,
+			OnState: func(state update.UpdateState) {
+				if state.Release != nil && (state.State == "available" || state.State == "ready") {
+					label := "Actualizar a v" + state.Release.Version + "…"
+					if state.State == "ready" {
+						label = "Reiniciar para actualizar a v" + state.Release.Version + "…"
+					}
+					trayMgr.SetUpdate(label)
+				} else {
+					trayMgr.SetUpdate("")
+				}
+			},
+			OnNotify: func(rel update.ReleaseInfo) {
+				if notifier == nil {
+					return
+				}
+				go func(ver string) {
+					if err := notifier.UpdateAvailable(ver); err != nil {
+						logger.Warn("update notification failed", "error", err)
+					}
+				}(rel.Version)
+			},
+		})
+		updateMgr.SetAutoCheck(cfg.AutoCheckUpdates)
+	}
+
 	// Wire the UI service and tray/notifications to the live config.
 	uiSvc.Configure(ui.Deps{
 		App:             app,
@@ -287,6 +351,7 @@ func main() {
 		Store:           store,
 		Tray:            trayMgr,
 		Queue:           procQueue,
+		Updates:         updateMgr,
 		Config:          cfg,
 		ConfigPath:      config.ConfigPath(dataDir),
 		DataDir:         dataDir,
@@ -295,12 +360,23 @@ func main() {
 	})
 	configSnapshot = uiSvc.GetConfig
 	trayMgr.SetOpenURLHandler(uiSvc.OpenURL)
+	trayMgr.SetOnUpdateClick(func() {
+		uiSvc.FocusUpdates()
+		app.Event.Emit("update:open")
+		trayMgr.ShowConfigWindow()
+	})
 	trayMgr.SetOnPauseChange(func(paused bool) {
 		app.Event.Emit("interception:changed", map[string]any{"paused": paused})
 	})
 	if notifier != nil {
 		notifier.SetCopyLinkHandler(win32.CopyToClipboard)
 		notifier.SetOpenLinkHandler(uiSvc.OpenURL)
+		notifier.SetUpdateClickHandler(func() error {
+			uiSvc.FocusUpdates()
+			app.Event.Emit("update:open")
+			trayMgr.ShowConfigWindow()
+			return nil
+		})
 		notifier.SetRetryHandler(func(path string) error {
 			return procQueue.AcquireAndEnqueue(path)
 		})

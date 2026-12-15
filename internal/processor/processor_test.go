@@ -245,3 +245,45 @@ func TestSingleFileModeDropsConcurrentUploads(t *testing.T) {
 		t.Fatalf("expected exactly one informational notice, got %d", got)
 	}
 }
+
+func TestBusyReflectsActiveAndQueuedJobs(t *testing.T) {
+	dir := t.TempDir()
+	docPath := filepath.Join(dir, "busy.docx")
+	if err := os.WriteFile(docPath, []byte("content"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	started := make(chan struct{}, 1)
+	release := make(chan struct{})
+	q := NewQueue(nil, nil, config.DefaultConfig(), nil, PostAction{})
+	defer q.Close()
+	if q.Busy() {
+		t.Fatal("fresh queue should not be busy")
+	}
+	q.processFn = func(_ context.Context, _ string) (*drive.UploadResult, error) {
+		started <- struct{}{}
+		<-release
+		return &drive.UploadResult{WebViewLink: "https://example.invalid", DriveFileID: "id"}, nil
+	}
+
+	if err := q.AcquireAndEnqueue(docPath); err != nil {
+		t.Fatalf("AcquireAndEnqueue: %v", err)
+	}
+	select {
+	case <-started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("upload never started")
+	}
+	if !q.Busy() {
+		t.Fatal("queue should be busy while uploading")
+	}
+	close(release)
+
+	deadline := time.Now().Add(2 * time.Second)
+	for q.Busy() && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if q.Busy() {
+		t.Fatal("queue should be idle after upload finished")
+	}
+}

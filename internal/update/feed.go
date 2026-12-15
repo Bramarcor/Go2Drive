@@ -17,11 +17,15 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/updater"
 )
 
-const (
-	// DefaultFeedURL is the stable, anonymous URL of the signed update manifest
-	// hosted as a GitHub Releases asset.
-	DefaultFeedURL = "https://github.com/Bramarcor/Go2Drive/releases/latest/download/stable.json"
+// DefaultFeedURL is the stable, anonymous URL of the signed update manifest
+// hosted as a GitHub Releases asset. It is a var (not const) so E2E builds can
+// override it with -ldflags -X.
+var DefaultFeedURL = "https://github.com/Bramarcor/Go2Drive/releases/latest/download/stable.json"
 
+// ReleasePageURL is the public page opened for manual downloads.
+const ReleasePageURL = "https://github.com/Bramarcor/Go2Drive/releases/latest"
+
+const (
 	// DefaultChannel is the default release channel.
 	DefaultChannel = "stable"
 

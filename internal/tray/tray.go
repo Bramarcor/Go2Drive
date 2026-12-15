@@ -26,6 +26,7 @@ type Manager struct {
 	systray       *application.SystemTray
 	menu          *application.Menu
 	pauseItem     *application.MenuItem
+	updateItem    *application.MenuItem
 	recentMenu    *application.Menu
 	configWindow  *application.WebviewWindow
 	paused        atomic.Bool
@@ -33,6 +34,7 @@ type Manager struct {
 	iconPath      string
 	onQuit        func()
 	onPauseChange func(bool)
+	onUpdate      func()
 	openURL       func(url string) error
 }
 
@@ -56,6 +58,14 @@ func NewManager(app *application.App, icon []byte, iconPath string, logger *slog
 	menu := app.Menu.New()
 	menu.Add("Abrir configuración").OnClick(func(_ *application.Context) {
 		m.ShowConfigWindow()
+	})
+
+	updateItem := menu.Add("Actualizar")
+	updateItem.SetHidden(true)
+	updateItem.OnClick(func(_ *application.Context) {
+		if m.onUpdate != nil {
+			m.onUpdate()
+		}
 	})
 
 	recentSubmenu := menu.AddSubmenu("Últimos archivos")
@@ -100,8 +110,36 @@ func NewManager(app *application.App, icon []byte, iconPath string, logger *slog
 	m.systray = systray
 	m.menu = menu
 	m.pauseItem = pauseItem
+	m.updateItem = updateItem
 	m.recentMenu = recentSubmenu
 	return m
+}
+
+// SetOnUpdateClick registers the callback invoked by the dynamic update item.
+func (m *Manager) SetOnUpdateClick(fn func()) {
+	if m == nil {
+		return
+	}
+	m.onUpdate = fn
+}
+
+// SetUpdate shows or hides the dynamic update menu item. An empty label hides
+// it; a non-empty label both shows it and sets its text.
+func (m *Manager) SetUpdate(label string) {
+	if m == nil || m.updateItem == nil {
+		return
+	}
+	m.safeInvoke(func() {
+		if label == "" {
+			m.updateItem.SetHidden(true)
+		} else {
+			m.updateItem.SetLabel(label)
+			m.updateItem.SetHidden(false)
+		}
+		if m.menu != nil {
+			m.menu.Update()
+		}
+	})
 }
 
 // SetOpenURLHandler configures how recent-file entries open their Drive link.

@@ -73,3 +73,8 @@ tasks:
     summary: Builds and runs the Docker image
     cmds:
       - task: common:run:docker
+
+  release:e2e:
+    summary: Runs the local updater E2E test (real helper swap against a local HTTP feed)
+    cmds:
+      - go test -tags=e2e ./internal/update -run TestE2ELocalUpdaterSwap -v -count=1

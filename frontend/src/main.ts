@@ -5,6 +5,37 @@ import * as UI from "../bindings/go2drive/internal/ui/service";
 import type { Config } from "../bindings/go2drive/internal/config/models";
 import type { DetectedBrowser } from "../bindings/go2drive/internal/browser/models";
 
+interface UpdateRelease {
+  version: string;
+  name?: string;
+  notes?: string;
+  publishedAt?: string;
+  size?: number;
+}
+
+interface UpdateProgress {
+  written: number;
+  total: number;
+  rate?: number;
+}
+
+interface UpdateErrorInfo {
+  stage: string;
+  message: string;
+}
+
+interface UpdateState {
+  currentVersion: string;
+  state: string;
+  release?: UpdateRelease | null;
+  progress?: UpdateProgress | null;
+  error?: UpdateErrorInfo | null;
+  canSelfUpdate: boolean;
+  queueBusy: boolean;
+  skippedVersion?: string;
+  lastCheckAt?: string;
+}
+
 const EXTENSIONS = [
   ".docx",
   ".doc",
@@ -41,6 +72,24 @@ const sendTo = $<HTMLInputElement>("sendto-shortcut");
 const extensionsGrid = $("extensions-grid");
 const browserSelect = $<HTMLSelectElement>("browser-select");
 const pausedToggle = $<HTMLInputElement>("paused-toggle");
+const autoCheckUpdates = $<HTMLInputElement>("auto-check-updates");
+
+const updateCard = $("update-card");
+const updateStatus = $("update-status");
+const updateDescription = $("update-description");
+const updateRelease = $("update-release");
+const updateReleaseTitle = $("update-release-title");
+const updateReleaseMeta = $("update-release-meta");
+const updateNotes = $<HTMLPreElement>("update-notes");
+const updateProgress = $("update-progress");
+const updateProgressBar = $("update-progress-bar");
+const updateProgressText = $("update-progress-text");
+const updateError = $("update-error");
+const checkUpdateBtn = $<HTMLButtonElement>("btn-check-update");
+const downloadUpdateBtn = $<HTMLButtonElement>("btn-download-update");
+const installUpdateBtn = $<HTMLButtonElement>("btn-install-update");
+const skipUpdateBtn = $<HTMLButtonElement>("btn-skip-update");
+const manualDownloadBtn = $<HTMLButtonElement>("btn-manual-download");
 
 const loginBtn = $<HTMLButtonElement>("btn-login");
 const logoutBtn = $<HTMLButtonElement>("btn-logout");
@@ -61,23 +110,28 @@ let browsers: DetectedBrowser[] = [];
 let saveTimer: number | undefined;
 let saveChain: Promise<void> = Promise.resolve();
 let indicatorTimer: number | undefined;
+let updateState: UpdateState | null = null;
 
 // ---------------------------------------------------------------------------
 // Tabs
 // ---------------------------------------------------------------------------
 
+function activateTab(target: string): void {
+  document.querySelectorAll<HTMLButtonElement>(".tab").forEach((t) => {
+    const active = t.dataset.tab === target;
+    t.classList.toggle("is-active", active);
+    t.setAttribute("aria-selected", String(active));
+  });
+  document.querySelectorAll<HTMLElement>(".panel").forEach((panel) => {
+    panel.classList.toggle("is-active", panel.id === `panel-${target}`);
+  });
+}
+
 document.querySelectorAll<HTMLButtonElement>(".tab").forEach((tab) => {
   tab.addEventListener("click", () => {
     const target = tab.dataset.tab;
     if (!target) return;
-    document.querySelectorAll<HTMLButtonElement>(".tab").forEach((t) => {
-      const active = t === tab;
-      t.classList.toggle("is-active", active);
-      t.setAttribute("aria-selected", String(active));
-    });
-    document.querySelectorAll<HTMLElement>(".panel").forEach((panel) => {
-      panel.classList.toggle("is-active", panel.id === `panel-${target}`);
-    });
+    activateTab(target);
   });
 });
 
@@ -113,6 +167,27 @@ async function init(): Promise<void> {
       pausedToggle.checked = data.paused;
     }
   });
+  Events.On("update:state", (event) => {
+    const data = event.data as UpdateState | null;
+    if (data) applyUpdateState(data);
+  });
+  Events.On("update:progress", (event) => {
+    const data = event.data as UpdateProgress | null;
+    if (data) applyUpdateProgress(data);
+  });
+  Events.On("update:open", () => {
+    void UI.ConsumeUpdateFocus().catch(() => undefined);
+    openUpdatesPanel();
+  });
+
+  await refreshUpdateState();
+  try {
+    if (await UI.ConsumeUpdateFocus()) {
+      openUpdatesPanel();
+    }
+  } catch (err) {
+    console.error("ConsumeUpdateFocus failed", err);
+  }
 
   document.body.dataset.ready = "true";
 }
@@ -160,6 +235,13 @@ function bindEvents(): void {
   clearHistoryBtn.addEventListener("click", () => void clearHistory());
   resetIntegrationBtn.addEventListener("click", () => void resetWindowsIntegration());
   pausedToggle.addEventListener("change", () => void togglePause());
+  autoCheckUpdates.addEventListener("change", scheduleSave);
+
+  checkUpdateBtn.addEventListener("click", () => void checkForUpdates());
+  downloadUpdateBtn.addEventListener("click", () => void downloadUpdate());
+  installUpdateBtn.addEventListener("click", () => void installUpdate());
+  skipUpdateBtn.addEventListener("click", () => void skipUpdate());
+  manualDownloadBtn.addEventListener("click", () => void openManualDownload());
 }
 
 // ---------------------------------------------------------------------------
@@ -190,6 +272,7 @@ function writeConfigToForm(): void {
   startWithWindows.checked = cfg.start_with_windows;
   contextMenu.checked = cfg.context_menu_enabled;
   sendTo.checked = cfg.sendto_shortcut_enabled;
+  autoCheckUpdates.checked = cfg.auto_check_updates ?? true;
 
   const enabled = new Set(cfg.enabled_extensions ?? []);
   extensionsGrid.querySelectorAll<HTMLInputElement>("input[type=checkbox]").forEach((input) => {
@@ -216,6 +299,7 @@ function readFormIntoConfig(): void {
   cfg.start_with_windows = startWithWindows.checked;
   cfg.context_menu_enabled = contextMenu.checked;
   cfg.sendto_shortcut_enabled = sendTo.checked;
+  cfg.auto_check_updates = autoCheckUpdates.checked;
 
   const selected: string[] = [];
   extensionsGrid.querySelectorAll<HTMLInputElement>("input[type=checkbox]").forEach((input) => {
@@ -466,6 +550,270 @@ async function resetWindowsIntegration(): Promise<void> {
     setIndicator("No se pudo restablecer la integración", true);
   } finally {
     resetIntegrationBtn.disabled = false;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Updates
+// ---------------------------------------------------------------------------
+
+async function refreshUpdateState(): Promise<void> {
+  try {
+    const state = (await UI.GetUpdateState()) as UpdateState | null;
+    if (state) applyUpdateState(state);
+  } catch (err) {
+    console.error("GetUpdateState failed", err);
+  }
+}
+
+function openUpdatesPanel(): void {
+  activateTab("system");
+  updateCard.scrollIntoView({ behavior: "smooth", block: "center" });
+  updateCard.classList.add("update-card--highlight");
+  window.setTimeout(() => updateCard.classList.remove("update-card--highlight"), 1600);
+}
+
+function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return "0 MB";
+  const mb = bytes / (1024 * 1024);
+  if (mb >= 10) return `${mb.toFixed(0)} MB`;
+  return `${mb.toFixed(1)} MB`;
+}
+
+function describeUpdateError(error: UpdateErrorInfo): string {
+  const detail = error.message || "Error desconocido";
+  switch (error.stage) {
+    case "check":
+      return `No se pudo consultar el servidor de actualizaciones: ${detail}`;
+    case "download":
+      return `No se pudo descargar la actualización: ${detail}`;
+    case "verify":
+      return `La actualización descargada no pasó la verificación de integridad: ${detail}`;
+    case "install":
+      return `No se pudo preparar la actualización: ${detail}`;
+    default:
+      return detail;
+  }
+}
+
+function applyUpdateState(state: UpdateState): void {
+  updateState = state;
+  const release = state.release ?? null;
+  const relVersion = release?.version ? `v${release.version}` : "";
+
+  let status = `Versión ${state.currentVersion}`;
+  let description = "Comprobá si hay una versión nueva disponible.";
+
+  switch (state.state) {
+    case "unconfigured":
+      description = "El sistema de actualizaciones no está disponible en esta compilación.";
+      break;
+    case "idle":
+      break;
+    case "checking":
+      status = "Buscando actualizaciones…";
+      description = "Consultando el canal estable.";
+      break;
+    case "up-to-date":
+      status = `Versión ${state.currentVersion} al día`;
+      description = state.skippedVersion
+        ? `La versión v${state.skippedVersion} está omitida. Podés buscarla manualmente cuando quieras.`
+        : "No hay versiones nuevas disponibles.";
+      break;
+    case "available":
+      status = `Actualización disponible: ${relVersion}`;
+      description = "Hay una versión nueva lista para descargar.";
+      break;
+    case "skipped":
+      status = `Versión ${relVersion} omitida`;
+      description = "No se avisará de esta versión. Usá «Buscar actualizaciones» para volver a ofrecerla.";
+      break;
+    case "downloading":
+      status = `Descargando ${relVersion}…`;
+      description = "La actualización se está descargando en segundo plano.";
+      break;
+    case "verifying":
+      status = "Verificando la actualización…";
+      description = "Comprobando la integridad del archivo descargado.";
+      break;
+    case "installing":
+      status = "Preparando la actualización…";
+      description = "Dejando la actualización lista para instalar.";
+      break;
+    case "ready":
+      status = `${relVersion} lista para instalar`;
+      description = state.queueBusy
+        ? "Hay subidas en curso. Se te pedirá confirmación antes de reiniciar."
+        : "Reiniciá Go2Drive para aplicar la actualización.";
+      break;
+    case "error":
+      status = "No se pudo actualizar";
+      description = state.error ? describeUpdateError(state.error) : "Ocurrió un error inesperado.";
+      break;
+  }
+
+  updateStatus.textContent = status;
+  updateDescription.textContent = description;
+
+  const showRelease =
+    !!release &&
+    ["available", "skipped", "downloading", "verifying", "installing", "ready", "error"].includes(state.state);
+  updateRelease.hidden = !showRelease;
+  if (showRelease && release) {
+    updateReleaseTitle.textContent = release.name || `Go2Drive ${relVersion}`;
+    const meta: string[] = [relVersion];
+    if (release.publishedAt) {
+      const date = new Date(release.publishedAt);
+      if (!Number.isNaN(date.getTime())) {
+        meta.push(date.toLocaleDateString());
+      }
+    }
+    if (release.size) {
+      meta.push(formatBytes(release.size));
+    }
+    updateReleaseMeta.textContent = meta.filter(Boolean).join(" · ");
+    updateNotes.textContent = release.notes?.trim() || "Sin notas de la versión.";
+  }
+
+  const showError = state.state === "error" && !!state.error?.message;
+  updateError.hidden = !showError;
+  updateError.textContent = showError && state.error ? describeUpdateError(state.error) : "";
+
+  const inProgress = ["checking", "downloading", "verifying", "installing"].includes(state.state);
+  const canSelf = state.canSelfUpdate;
+
+  checkUpdateBtn.hidden = state.state === "unconfigured";
+  checkUpdateBtn.disabled = inProgress || state.state === "ready";
+  checkUpdateBtn.textContent = state.state === "skipped" ? "Buscar de nuevo" : "Buscar actualizaciones";
+
+  downloadUpdateBtn.hidden = !(
+    canSelf &&
+    release &&
+    (state.state === "available" || (state.state === "error" && state.error?.stage !== "check"))
+  );
+  downloadUpdateBtn.disabled = inProgress;
+  downloadUpdateBtn.textContent = state.state === "error" ? "Reintentar descarga" : "Descargar";
+
+  installUpdateBtn.hidden = !(canSelf && state.state === "ready");
+  installUpdateBtn.disabled = inProgress;
+
+  skipUpdateBtn.hidden = !(state.state === "available" && !!release);
+  skipUpdateBtn.disabled = inProgress;
+
+  manualDownloadBtn.hidden = canSelf;
+
+  renderUpdateProgress(state);
+}
+
+function renderUpdateProgress(state: UpdateState): void {
+  if (state.state === "downloading") {
+    updateProgress.hidden = false;
+    const progress = state.progress ?? null;
+    const total = progress?.total ?? state.release?.size ?? 0;
+    const written = progress?.written ?? 0;
+    const pct = total > 0 ? Math.min(100, Math.round((written / total) * 100)) : 0;
+    updateProgressBar.style.width = `${pct}%`;
+    updateProgressText.textContent =
+      total > 0
+        ? `Descargando… ${pct}% (${formatBytes(written)} de ${formatBytes(total)})`
+        : "Descargando…";
+    return;
+  }
+  if (state.state === "verifying") {
+    updateProgress.hidden = false;
+    updateProgressBar.style.width = "100%";
+    updateProgressText.textContent = "Verificando integridad…";
+    return;
+  }
+  if (state.state === "installing") {
+    updateProgress.hidden = false;
+    updateProgressBar.style.width = "100%";
+    updateProgressText.textContent = "Preparando la actualización…";
+    return;
+  }
+  updateProgress.hidden = true;
+  updateProgressBar.style.width = "0";
+  updateProgressText.textContent = "";
+}
+
+function applyUpdateProgress(progress: UpdateProgress): void {
+  if (!updateState) return;
+  updateState = { ...updateState, progress };
+  if (updateState.state === "downloading") {
+    renderUpdateProgress(updateState);
+  }
+}
+
+async function checkForUpdates(): Promise<void> {
+  try {
+    await UI.CheckForUpdates();
+  } catch (err) {
+    console.error("CheckForUpdates failed", err);
+    await refreshUpdateState();
+  }
+}
+
+async function downloadUpdate(): Promise<void> {
+  try {
+    await UI.DownloadUpdate();
+  } catch (err) {
+    console.error("DownloadUpdate failed", err);
+    await refreshUpdateState();
+  }
+}
+
+async function skipUpdate(): Promise<void> {
+  const version = updateState?.release?.version;
+  if (!version) return;
+  try {
+    await UI.SkipVersion(version);
+  } catch (err) {
+    console.error("SkipVersion failed", err);
+    await refreshUpdateState();
+  }
+}
+
+async function installUpdate(): Promise<void> {
+  let force = false;
+  if (updateState?.queueBusy) {
+    const ok = window.confirm(
+      "Hay subidas en curso. Si reiniciás ahora se cancelarán.\n\n¿Reiniciar y actualizar de todos modos?",
+    );
+    if (!ok) return;
+    force = true;
+  }
+  installUpdateBtn.disabled = true;
+  try {
+    await UI.InstallUpdate(force);
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err ?? "");
+    if (!force && detail.includes("uploads are still in progress")) {
+      const ok = window.confirm(
+        "Hay subidas en curso. Si reiniciás ahora se cancelarán.\n\n¿Reiniciar y actualizar de todos modos?",
+      );
+      if (ok) {
+        try {
+          await UI.InstallUpdate(true);
+        } catch (retryErr) {
+          console.error("InstallUpdate(force) failed", retryErr);
+          await refreshUpdateState();
+        }
+      }
+      return;
+    }
+    console.error("InstallUpdate failed", err);
+    await refreshUpdateState();
+  } finally {
+    installUpdateBtn.disabled = false;
+  }
+}
+
+async function openManualDownload(): Promise<void> {
+  try {
+    await UI.OpenManualDownload();
+  } catch (err) {
+    console.error("OpenManualDownload failed", err);
+    setIndicator("No se pudo abrir la página de descargas", true);
   }
 }
 

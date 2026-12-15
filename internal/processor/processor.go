@@ -13,6 +13,7 @@ import (
 	"runtime/debug"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"go2drive/internal/auth"
@@ -74,6 +75,9 @@ type Queue struct {
 
 	// singleSlot guarantees at most one single-file-mode upload at a time.
 	singleSlot chan struct{}
+
+	// active counts jobs currently being processed by a worker.
+	active atomic.Int64
 
 	// Holds open file handles for jobs deferred during OAuth onboarding.
 	heldMu    sync.Mutex
@@ -332,7 +336,9 @@ func (q *Queue) worker(id int) {
 			if !ok {
 				return
 			}
+			q.active.Add(1)
 			q.processOneSafe(job, id)
+			q.active.Add(-1)
 		}
 	}
 }
@@ -481,6 +487,16 @@ func (q *Queue) processOne(job fileJob, workerID int) {
 			q.logger.Info("processor: local file sent to recycle bin", "path", filePath)
 		}
 	}
+}
+
+// Busy reports whether there are uploads currently being processed or waiting
+// in the FIFO queue. Files held for OAuth onboarding are not counted: they are
+// already protected on disk and resume after login.
+func (q *Queue) Busy() bool {
+	if q == nil {
+		return false
+	}
+	return q.active.Load() > 0 || len(q.jobs) > 0
 }
 
 // Close stops the worker pool and closes any held onboarding file handles.

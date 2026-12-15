@@ -15,9 +15,10 @@ const stateFileName = "update-state.json"
 // the per-user data directory. SkippedVersion lives here rather than in
 // config.json because Wails' SkipVersion is in-memory only.
 type State struct {
-	LastCheckAt    time.Time `json:"last_check_at,omitempty"`
-	SkippedVersion string    `json:"skipped_version,omitempty"`
-	StagedVersion  string    `json:"staged_version,omitempty"`
+	LastCheckAt     time.Time `json:"last_check_at,omitempty"`
+	SkippedVersion  string    `json:"skipped_version,omitempty"`
+	StagedVersion   string    `json:"staged_version,omitempty"`
+	NotifiedVersion string    `json:"notified_version,omitempty"`
 }
 
 // StatePath returns the path to update-state.json inside dataDir.

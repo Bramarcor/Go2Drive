@@ -300,6 +300,53 @@
             </button>
           </div>
         </div>
+
+        <div class="card update-card" id="update-card">
+          <span class="group-title">Actualizaciones</span>
+          <div class="update-summary">
+            <div class="setting-text">
+              <span class="update-status" id="update-status">Versión 0.1.0</span>
+              <span class="setting-desc" id="update-description">Comprobá si hay una versión nueva disponible.</span>
+            </div>
+          </div>
+
+          <div class="update-release" id="update-release" hidden>
+            <span class="update-release-title" id="update-release-title"></span>
+            <span class="update-release-meta" id="update-release-meta"></span>
+            <pre class="update-notes" id="update-notes"></pre>
+          </div>
+
+          <div class="update-progress" id="update-progress" hidden>
+            <div class="update-progress-track">
+              <div class="update-progress-bar" id="update-progress-bar"></div>
+            </div>
+            <span class="update-progress-text" id="update-progress-text"></span>
+          </div>
+
+          <p class="hint update-error" id="update-error" hidden></p>
+
+          <div class="button-row">
+            <button id="btn-check-update" class="btn btn--ghost">Buscar actualizaciones</button>
+            <button id="btn-download-update" class="btn btn--primary" hidden>Descargar</button>
+            <button id="btn-install-update" class="btn btn--primary" hidden>Reiniciar y actualizar</button>
+            <button id="btn-skip-update" class="btn btn--ghost" hidden>Más tarde</button>
+            <button id="btn-manual-download" class="btn btn--ghost" hidden>Descargar manualmente</button>
+          </div>
+
+          <div class="divider"></div>
+          <div class="setting">
+            <div class="setting-text">
+              <span class="setting-title">Buscar actualizaciones automáticamente</span>
+              <span class="setting-desc">
+                Comprueba cada 6 horas si hay una versión nueva y te avisa. No descarga nada sin tu confirmación.
+              </span>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="auto-check-updates" />
+              <span class="switch-track" aria-hidden="true"></span>
+            </label>
+          </div>
+        </div>
       </section>
     </main>
   </div>

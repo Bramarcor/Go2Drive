@@ -9,7 +9,8 @@ import (
 // publicKeyBase64 is the pinned Ed25519 public key used to authenticate the
 // update manifest (stable.json) and its detached signature (stable.json.sig).
 // The matching private key never lives in the repository.
-const publicKeyBase64 = "0/UmcY/lJnhMs/liHBmyKwoF0pqmIWgxuR+mjybpj5M="
+// Kept as a var (not const) so E2E builds can inject a test key with -ldflags -X.
+var publicKeyBase64 = "0/UmcY/lJnhMs/liHBmyKwoF0pqmIWgxuR+mjybpj5M="
 
 // PublicKey is the decoded Ed25519 public key embedded in the binary.
 var PublicKey = mustPublicKey(publicKeyBase64)

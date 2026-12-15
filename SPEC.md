@@ -299,7 +299,7 @@ La ventana se crea de forma diferida y los cambios se guardan solos ~300 ms desp
 | **2. OAuth2 loopback, `invalid_grant`, SQLite WAL, SHA-256, `singleflight`, subida multipart/resumable y fallback** | ✅ Implementado |
 | **3. Integración Windows (`HKCU`, SendTo, menú contextual, ProgIDs, AUMID, "Aplicaciones predeterminadas") y notificaciones toast** | ✅ Implementado |
 | **4. Frontend de 4 pestañas, bindings, autosave, desinstalación por UI/CLI y build de release** | ✅ Implementado |
-| **5. Sistema de actualizaciones (feed firmado, descarga y swap in-place)** | 📝 Diseñado, pendiente de implementación ([`UPDATES.md`](UPDATES.md)) |
+| **5. Sistema de actualizaciones (feed firmado, descarga, UI/tray y swap in-place)** | ✅ Implementado (Hito 3; publicación vía CI/firma pendientes, ver [`UPDATES.md`](UPDATES.md)) |
 | **Empaquetado NSIS/MSIX, firma de código y metadatos de producto definitivos** | 🚧 Pendiente para distribución pública |
 
 ### 10.1. Limitaciones conocidas
@@ -318,11 +318,11 @@ La ventana se crea de forma diferida y los cambios se guardan solos ~300 ms desp
 * Soportar múltiples cuentas de Google.
 * Vigilancia opcional de carpetas.
 * Historial visible en la UI.
-* Canal de actualización automática (diseño en [`UPDATES.md`](UPDATES.md)).
+* Publicar el canal de actualizaciones vía GitHub Actions (Hitos 4-5 de [`UPDATES.md`](UPDATES.md)).
 * Firma de código e instalador definitivo.
 * Internacionalización de la interfaz.
 
-### 10.3. Sistema de actualizaciones (diseño, pendiente)
+### 10.3. Sistema de actualizaciones (implementado en rama `Update-functionality`)
 
 El diseño completo está en [`UPDATES.md`](UPDATES.md). Resumen de las decisiones ya tomadas:
 
@@ -332,6 +332,7 @@ El diseño completo está en [`UPDATES.md`](UPDATES.md). Resumen de las decision
 * El repositorio actual en GitLab es privado, por lo que la rama `releases` no sirve para descargas anónimas: el plan acordado es migrar el proyecto a **GitHub público** para alojar el feed (`stable.json`) y los binarios en **GitHub Releases**, compilando y firmando con **GitHub Actions + SignPath Foundation** (ver [`UPDATES.md`](UPDATES.md)).
 * **Invariante:** `updater.HandleHelperMode()` debe ejecutarse antes del mutex de instancia única en `main.go`.
 * El binario `0.1.0` no incluye updater; la primera actualización a `0.2.0` se instala manualmente una sola vez.
+* Integración Hito 3: `internal/update.Manager` centraliza estado persistente (`update-state.json`), skip, notificación única y ticker propio; la UI expone la tarjeta **Actualizaciones** y el tray/toast abren esa tarjeta sin reiniciar. `Queue.Busy()` + confirmación protegen subidas en curso, y una carpeta no escribible cae en descarga manual. Decisiones detalladas en [`UPDATES.md`](UPDATES.md) §11.
 
 ---
 

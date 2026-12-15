@@ -55,3 +55,27 @@ func TestDisabledExtensions(t *testing.T) {
 		t.Fatalf("disabled extension count = %d, want %d", len(got), want)
 	}
 }
+
+func TestNormalizeConfigForcesStableChannel(t *testing.T) {
+	in := config.DefaultConfig()
+	in.UpdateChannel = "beta"
+
+	got := normalizeConfig(*in)
+	if got.UpdateChannel != "stable" {
+		t.Fatalf("update channel = %q, want stable", got.UpdateChannel)
+	}
+}
+
+func TestServiceUpdateFocusFlag(t *testing.T) {
+	s := NewService(Deps{})
+	if s.ConsumeUpdateFocus() {
+		t.Fatal("fresh service should not request update focus")
+	}
+	s.FocusUpdates()
+	if !s.ConsumeUpdateFocus() {
+		t.Fatal("expected update focus request")
+	}
+	if s.ConsumeUpdateFocus() {
+		t.Fatal("update focus flag must be consumed once")
+	}
+}

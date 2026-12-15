@@ -13,6 +13,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -24,6 +25,8 @@ import (
 	"go2drive/internal/fileicons"
 	"go2drive/internal/processor"
 	"go2drive/internal/tray"
+	"go2drive/internal/update"
+	"go2drive/internal/version"
 	"go2drive/internal/win32"
 )
 
@@ -42,6 +45,7 @@ type Deps struct {
 	Store           *db.Store
 	Tray            *tray.Manager
 	Queue           *processor.Queue
+	Updates         *update.Manager
 	Config          *config.Config
 	ConfigPath      string
 	DataDir         string
@@ -56,13 +60,15 @@ type Service struct {
 	store           *db.Store
 	tray            *tray.Manager
 	queue           *processor.Queue
+	updates         *update.Manager
 	cfg             *config.Config
 	cfgPath         string
 	dataDir         string
 	logger          *slog.Logger
 	openAuthBrowser func(string) error
 
-	cfgMu sync.RWMutex
+	cfgMu       sync.RWMutex
+	updateFocus atomic.Bool
 }
 
 // NewService builds a UI service from its dependencies. When the Wails app or
@@ -92,6 +98,7 @@ func (s *Service) Configure(deps Deps) {
 	s.store = deps.Store
 	s.tray = deps.Tray
 	s.queue = deps.Queue
+	s.updates = deps.Updates
 	s.cfgMu.Lock()
 	s.cfg = cfg
 	s.cfgMu.Unlock()
@@ -142,6 +149,9 @@ func (s *Service) SaveConfig(in config.Config) error {
 	}
 	if s.authMgr != nil {
 		s.authMgr.UpdateCredentials(normalized.CustomClientID, normalized.CustomClientSecret)
+	}
+	if s.updates != nil {
+		s.updates.SetAutoCheck(normalized.AutoCheckUpdates)
 	}
 
 	if err := ApplyWindowsIntegration(normalized, s.dataDir); err != nil {
@@ -401,6 +411,72 @@ func (s *Service) OpenURL(url string) error {
 	return browser.Open(url, cfg.BrowserBinaryPath, cfg.BrowserProfileDir)
 }
 
+// GetUpdateState returns the current updater snapshot.
+func (s *Service) GetUpdateState() update.UpdateState {
+	if s.updates == nil {
+		return update.UpdateState{
+			CurrentVersion: version.Version,
+			State:          "unconfigured",
+			CanSelfUpdate:  update.CanSelfUpdate(),
+		}
+	}
+	return s.updates.State()
+}
+
+// CheckForUpdates runs a manual manifest check (clearing any skipped version).
+func (s *Service) CheckForUpdates() error {
+	if s.updates == nil {
+		return errors.New("updates are not available")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	return s.updates.Check(ctx, false)
+}
+
+// DownloadUpdate downloads and stages the available release.
+func (s *Service) DownloadUpdate() error {
+	if s.updates == nil {
+		return errors.New("updates are not available")
+	}
+	return s.updates.Download(context.Background())
+}
+
+// InstallUpdate restarts into the staged update. When uploads are active it
+// returns update.ErrQueueBusy unless force is true.
+func (s *Service) InstallUpdate(force bool) error {
+	if s.updates == nil {
+		return errors.New("updates are not available")
+	}
+	return s.updates.Install(context.Background(), force)
+}
+
+// SkipVersion omits an available version from future automatic notifications.
+func (s *Service) SkipVersion(version string) error {
+	if s.updates == nil {
+		return errors.New("updates are not available")
+	}
+	return s.updates.Skip(version)
+}
+
+// OpenManualDownload opens the GitHub Releases page for manual downloads.
+func (s *Service) OpenManualDownload() error {
+	return s.OpenURL(update.ReleasePageURL)
+}
+
+// FocusUpdates marks the Updates card as the target for the next configuration
+// window load.
+//
+//wails:ignore
+func (s *Service) FocusUpdates() {
+	s.updateFocus.Store(true)
+}
+
+// ConsumeUpdateFocus reports whether the settings window should open on the
+// Updates card and resets the flag.
+func (s *Service) ConsumeUpdateFocus() bool {
+	return s.updateFocus.Swap(false)
+}
+
 func (s *Service) emit(name string, data any) {
 	if s.app == nil {
 		return
@@ -462,6 +538,8 @@ func normalizeConfig(in config.Config) config.Config {
 	out.BrowserProfileDir = strings.TrimSpace(out.BrowserProfileDir)
 	out.CustomClientID = strings.TrimSpace(out.CustomClientID)
 	out.CustomClientSecret = strings.TrimSpace(out.CustomClientSecret)
+	// Only the stable channel exists for now; beta is planned for a later milestone.
+	out.UpdateChannel = update.DefaultChannel
 	return out
 }
 
