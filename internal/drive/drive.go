@@ -701,7 +701,11 @@ func isConversionLimitError(err error) bool {
 	return false
 }
 
-// IsInvalidGrantError checks if an error indicates token revocation (401 or invalid_grant).
+// IsInvalidGrantError reports whether an error means the user's grant is no
+// longer valid (revoked consent, expired refresh token, password change), which
+// requires a new login. Only Google's invalid_grant qualifies: other 401s such
+// as invalid_client are configuration problems, and treating them as a
+// revocation would delete a token that is still perfectly usable.
 func IsInvalidGrantError(err error) bool {
 	if err == nil {
 		return false
@@ -712,14 +716,25 @@ func IsInvalidGrantError(err error) bool {
 	}
 	var retrieveErr *oauth2.RetrieveError
 	if errors.As(err, &retrieveErr) {
-		if retrieveErr.ErrorCode == "invalid_grant" {
-			return true
-		}
-		if retrieveErr.Response != nil && retrieveErr.Response.StatusCode == http.StatusUnauthorized {
-			return true
-		}
+		return retrieveErr.ErrorCode == "invalid_grant"
 	}
 	return strings.Contains(err.Error(), "invalid_grant")
+}
+
+// IsInvalidClientError reports whether an error means Google does not know the
+// OAuth client used to refresh the token. That happens when the running binary
+// was built without credentials (placeholder client_id) or with a client that
+// was deleted from the Cloud console. The stored token is still valid, so the
+// session must be preserved and the user told to use a properly built binary.
+func IsInvalidClientError(err error) bool {
+	if err == nil {
+		return false
+	}
+	var retrieveErr *oauth2.RetrieveError
+	if errors.As(err, &retrieveErr) {
+		return retrieveErr.ErrorCode == "invalid_client"
+	}
+	return strings.Contains(err.Error(), "invalid_client")
 }
 
 // escapeDriveQuery escapes single quotes in a Drive API query string value.

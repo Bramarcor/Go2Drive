@@ -120,7 +120,32 @@ func TestIsInvalidGrantError(t *testing.T) {
 	if !IsInvalidGrantError(&oauth2.RetrieveError{ErrorCode: "invalid_grant"}) {
 		t.Error("expected oauth2.RetrieveError(invalid_grant) to return true")
 	}
+	// invalid_client arrives as a 401 from the token endpoint, but it means the
+	// binary's OAuth client is wrong, not that the user's grant was revoked.
+	invalidClient := &oauth2.RetrieveError{
+		ErrorCode: "invalid_client",
+		Response:  &http.Response{StatusCode: http.StatusUnauthorized},
+	}
+	if IsInvalidGrantError(invalidClient) {
+		t.Error("expected invalid_client to not be treated as invalid_grant")
+	}
 	if IsInvalidGrantError(errors.New("some random error")) {
+		t.Error("expected unrelated error to return false")
+	}
+}
+
+func TestIsInvalidClientError(t *testing.T) {
+	invalidClient := &oauth2.RetrieveError{
+		ErrorCode: "invalid_client",
+		Response:  &http.Response{StatusCode: http.StatusUnauthorized},
+	}
+	if !IsInvalidClientError(invalidClient) {
+		t.Error("expected oauth2.RetrieveError(invalid_client) to return true")
+	}
+	if IsInvalidClientError(&oauth2.RetrieveError{ErrorCode: "invalid_grant"}) {
+		t.Error("expected invalid_grant to not be treated as invalid_client")
+	}
+	if IsInvalidClientError(errors.New("some random error")) {
 		t.Error("expected unrelated error to return false")
 	}
 }

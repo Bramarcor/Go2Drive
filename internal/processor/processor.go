@@ -386,6 +386,17 @@ func (q *Queue) processOne(job fileJob, workerID int) {
 
 	result, err := q.processFn(q.ctx, filePath)
 	if err != nil {
+		// A build without real OAuth credentials is rejected by Google with
+		// invalid_client. The stored token is still valid, so never invalidate it:
+		// tell the user to use a properly built binary instead of re-authenticating.
+		if drive.IsInvalidClientError(err) {
+			q.logger.Error("processor: Google rejected the OAuth client, build has no usable credentials",
+				"path", filePath, "error", err)
+			q.notifyError("Credenciales de Google faltantes",
+				"Esta compilación de Go2Drive no tiene credenciales de Google válidas. Usá un build hecho con wails3 task build.",
+				filePath, false)
+			return
+		}
 		if drive.IsInvalidGrantError(err) && q.authMgr != nil {
 			q.authMgr.HandleInvalidGrant()
 			// Keep file handle held until re-auth completes.
