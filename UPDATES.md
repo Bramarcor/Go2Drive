@@ -402,7 +402,7 @@ El roadmap se divide en **5 hitos incrementales**, cada uno con alcance acotado 
 ### Hito 2 — Núcleo del updater, config y fast-path CLI
 - [x] Confirmar las 2 decisiones pendientes de la §11 (UX de instalación y provider con manifest completo).
 - [x] Generar par de claves Ed25519 (pública en `internal/update/pubkey.go`; privada fuera del repo, lista para cargar en el secret `UPDATER_ED25519_KEY`).
-- [ ] Cargar `UPDATER_ED25519_KEY` (base64 de la semilla de 32 bytes) en GitHub Actions Secrets.
+- [x] Cargar `UPDATER_ED25519_KEY` (base64 de la semilla de 32 bytes) en GitHub Actions Secrets.
 - [x] Crear `internal/update/` (`feed.go`, `semver.go`, `pubkey.go`, `state.go`, `writable_windows.go`, `writable_other.go`) + tests unitarios.
 - [x] Agregar `auto_check_updates` y `update_channel` en `internal/config/config.go` (+ tests de migración desde `config.json` viejo).
 - [x] Agregar `--version` y `--self-test` en `internal/cli/cli.go` (+ tests).
