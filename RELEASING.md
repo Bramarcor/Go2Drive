@@ -1,6 +1,6 @@
 # RELEASING.md — Proceso de release de Go2Drive
 
-> Documento para mantenedores y agentes. El código vive en `main`; los binarios publicados viven en la rama huérfana `releases`.
+> Documento para mantenedores y agentes. Para `v0.1.0`, el código vive en `main` (GitLab) y los binarios en la rama huérfana `releases`. **Plan acordado a partir de `v0.2.0`:** migrar el proyecto a **GitHub público** y publicar binarios + feed del updater en **GitHub Releases** vía **GitHub Actions** y **SignPath Foundation** (ver [`UPDATES.md`](UPDATES.md)).
 
 ## 1. Modelo de ramas
 
@@ -199,19 +199,20 @@ Para un proyecto privado, los links directos a assets requieren autenticación. 
 | Push rechazado en `releases` | `git -C $rel pull --rebase` y volvé a pushear. |
 | Release de GitLab sin descarga anónima | Proyecto privado: usá Package Registry con token o hacé público el proyecto. |
 
-## 8. Feed de actualizaciones (planificado)
+## 8. Feed de actualizaciones y transición a GitHub (planificado)
 
-El updater automático todavía no está implementado; el diseño completo, el formato del manifest y el pipeline están en [`UPDATES.md`](UPDATES.md). Esta sección resume las reglas que afectan al release.
+El updater automático todavía no está implementado; el diseño completo, el formato del manifest y el nuevo pipeline con GitHub + SignPath están en [`UPDATES.md`](UPDATES.md). Esta sección resume las reglas vigentes para la transición.
 
-### 8.1. El repositorio privado no sirve como feed
+### 8.1. Migración de GitLab privado a GitHub público
 
-`https://gitlab.com/bramarcor/go2drive/-/raw/releases/...` redirige a `/users/sign_in`: un equipo sin credenciales no puede descargar. El feed público será un manifest firmado (`stable.json` + `stable.json.sig`) alojado junto a los binarios (GitHub Releases público o un bucket tipo R2/S3). La rama `releases` sigue existiendo para descarga humana autenticada, pero no es el canal de actualización.
+`https://gitlab.com/bramarcor/go2drive/-/raw/releases/...` redirige a `/users/sign_in`: un equipo sin credenciales no puede descargar. **Decisión acordada:** migrar el código a un **repositorio público en GitHub**, usar **GitHub Releases** para alojar binarios y el feed firmado (`stable.json` + `stable.json.sig`), y compilar/firmar en **GitHub Actions** (`windows-latest`) con **SignPath Foundation** (firma Authenticode gratuita para Open Source). Una vez operativo GitHub Releases, la rama huérfana `releases` quedará solo como archivo histórico de `v0.1.0`.
 
 ### 8.2. Reglas de publicación del feed
 
+- Si se firma el binario con **Authenticode** (requerido para evitar bloqueos de **Smart App Control** en Windows 11 y avisos de SmartScreen al distribuir; ver [`UPDATES.md`](UPDATES.md#54-firma-authenticode-del-binario-windows--smart-app-control)), firmar **cada nuevo `.exe`** inmediatamente después de compilar y **antes** de calcular `SHA256SUMS.txt` y el `digest` de `stable.json`.
 - Publicar el release como **draft**; subir el `.exe`, `SHA256SUMS.txt`, `stable.json` y `stable.json.sig`; recién entonces publicar el release.
 - El manifest va **último**: nunca debe existir un `stable.json` que apunte a un asset inexistente o con otro hash.
 - Firmar `stable.json` con la clave Ed25519 fuera del repositorio (gestor de secretos o variable protegida de CI). La clave privada no se commitea; la pública vive en `internal/update/pubkey.go`.
-- No reutilizar una versión ya publicada: si el binario cambió, publicá `X.Y.Z+1` y actualizá el manifest.
+- No reutilizar una versión ya publicada: si el binario cambió (o se firmó después), publicá `X.Y.Z+1` y actualizá el manifest.
 - Verificar que `stable.json` declare la misma versión que `internal/version.Version` y que el `digest` coincida con el SHA-256 del `.exe` subido.
 - El binario `0.1.0` no incluye updater: la primera actualización a `0.2.0` se instala manualmente, una sola vez.

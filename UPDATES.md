@@ -1,8 +1,9 @@
 # UPDATES.md — Sistema de actualizaciones de Go2Drive
 
-> **Estado:** diseño aprobado, **sin implementar**. Este documento es la fuente de verdad para la próxima sesión de trabajo.
-> **Rama:** `Update-functionality` · **Base:** `0.1.0` · **Actualizado:** 2026-11-27
+> **Estado:** diseño aprobado, **sin implementar**. Este documento es la fuente de verdad para las próximas sesiones de trabajo.
+> **Rama:** `Update-functionality` · **Base:** `0.1.0` · **Actualizado:** 2026-12-14
 > **Alcance:** cómo una instalación existente detecta, descarga, verifica e instala un release nuevo sin reinstalar, sin UAC y sin tocar el registro.
+> **Estrategia acordada:** migrar el repositorio a **GitHub público**, usar **GitHub Releases** como canal de distribución/feed del updater y postular a **SignPath Foundation** (gratuito para proyectos Open Source) para firmar cada `.exe` automáticamente desde **GitHub Actions** (`windows-latest`).
 
 ---
 
@@ -76,31 +77,25 @@ Esta regla también está anotada en [`AGENTS.md`](AGENTS.md) (§2.7) para que n
 
 ## 4. Distribución del feed
 
-### Bloqueante detectado
+### Contexto histórico y decisión de hosting
 
-El repositorio es privado:
+Originalmente el repositorio vivía privado en GitLab (`origin https://gitlab.com/bramarcor/go2drive.git`), donde `curl -I .../-/raw/releases/v0.1.0/SHA256SUMS.txt` redirige a `/users/sign_in`, impidiendo descargas anónimas y obligando a mantener binarios de ~26 MB en una rama huérfana de Git.
 
-```text
-origin  https://gitlab.com/bramarcor/go2drive.git
-curl -I .../-/raw/releases/v0.1.0/SHA256SUMS.txt  →  302 a /users/sign_in
-```
+**Decisión tomada:** migrar el proyecto a un **repositorio público en GitHub** y usar sus servicios integrados:
 
-Por lo tanto la rama `releases` de GitLab **no sirve para descargas anónimas**. Tampoco conviene meter 26 MB por versión en la historia de Git.
-
-### Opciones
-
-1. **GitHub Releases público (recomendado para empezar)**
-   - Repo público `go2drive-releases` (solo binarios y metadatos) o un espejo público.
-   - Assets por release: `go2drive-windows-amd64.exe`, `SHA256SUMS.txt`, `stable.json`, `stable.json.sig`.
+1. **GitHub Releases público en el mismo repo (elegido):**
+   - Los binarios compilados se adjuntan como *Release Assets* sin entrar en el historial de Git.
+   - Assets por release: `go2drive-windows-amd64.exe` (firmado con Authenticode una vez aprobado SignPath), `SHA256SUMS.txt`, `stable.json` y `stable.json.sig` (subidos en estado *Draft* y publicados recién al final; los *Pre-releases* quedan excluidos de `latest`).
    - URL estable del feed (sin API y sin rate limit):
-     `https://github.com/<owner>/go2drive-releases/releases/latest/download/stable.json`
+     `https://github.com/<owner>/go2drive/releases/latest/download/stable.json`
    - El manifest puede usar una URL relativa al asset hermano.
-2. **Cloudflare R2 / S3 + dominio propio** (a largo plazo)
+   - Además, hacer público el repo en GitHub habilita **GitHub Actions** (`windows-latest`) y el programa gratuito **SignPath Foundation** para firma de código Open Source.
+2. **Cloudflare R2 / S3 + dominio propio** (alternativa futura si hiciera falta):
    - `https://dl.go2drive.app/stable.json`, `stable.json.sig`, `go2drive-0.2.0.exe`.
    - Costo casi cero, control total del orden de publicación, sin límites de API.
-3. **GitLab público + Package Registry**: descartado; requiere token y no se puede embeber un PAT en el binario.
+3. **GitLab privado / Package Registry**: descartado; requiere token y no se puede embeber un PAT en el binario.
 
-La confianza no depende del hosting: depende de la firma del manifest.
+La confianza no depende del hosting: depende de la firma del manifest (Ed25519) y de la firma del ejecutable (Authenticode).
 
 ---
 
@@ -155,9 +150,39 @@ Crear `internal/update/feed` (~100 líneas) que:
 
 Así se autentican versión, URL, tamaño, digest y notas en una sola firma.
 
-- Clave privada: **fuera del repo**, en el gestor de secretos del desarrollador o variable protegida de CI.
-- Clave pública: commiteada en `internal/update/pubkey.go`.
-- Alternativa rápida (menos segura): `providers/endpoint` + `Config.PublicKey` firmando solo el digest.
+- **Clave privada:** **fuera del repo**, en el gestor de secretos del desarrollador o variable protegida de CI.
+- **Clave pública:** commiteada en `internal/update/pubkey.go`.
+- **Alternativa rápida (menos segura):** `providers/endpoint` + `Config.PublicKey` firmando solo el digest.
+
+### 5.4 Firma Authenticode del binario (Windows / Smart App Control)
+
+La firma Ed25519 anterior solo valida que el `.exe` descargado por el updater proviene del canal oficial, pero **no satisface a Windows** al ejecutar el binario. En Windows 10/11 intervienen dos controles distintos:
+
+| Control | Qué verifica | Impacto en Go2Drive (portable o auto-actualizado) |
+| --- | --- | --- |
+| **SmartScreen** | Reputación y Mark-of-the-Web (MoTW) | En descargas manuales sin firma muestra advertencia (*"Más información → Ejecutar de todas formas"*). |
+| **Smart App Control** *(Windows 11)* | Reputación en la nube de Microsoft **o** firma **Authenticode** de una CA confiable | **Bloquea la ejecución sin botón para omitir**, incluso en modo portable (carpeta local) o tras un auto-update sin MoTW, si el binario no tiene reputación previa ni firma válida. |
+
+Reglas para el diseño del updater y releases:
+
+1. **Cada release/update debe firmarse de nuevo:** la firma Authenticode sella el hash del `.exe` concreto dentro del binario. Al compilar una versión nueva (`0.2.0` → `0.2.1`), el ejecutable cambia y **debe volver a firmarse** como paso final del build (se reutiliza el mismo certificado vigente; no se compra uno por versión).
+2. **Orden obligatorio en el pipeline:** firmar con Authenticode **modifica** el `.exe` y cambia su SHA-256. El orden siempre debe ser:
+   1. Compilar `go2drive.exe`.
+   2. Firmar `go2drive.exe` con Authenticode (y *timestamping* RFC 3161 para que la firma siga siendo válida cuando venza el certificado).
+   3. Calcular `SHA256SUMS.txt` y el `digest` del `stable.json` sobre el `.exe` **ya firmado**.
+   4. Firmar `stable.json` con Ed25519 (`stable.json.sig`).
+3. **Firma dual en un mismo release:** Ed25519 protege la integridad/origen del *feed* antes del swap; Authenticode protege la ejecución del nuevo `.exe` frente a Windows después del swap.
+
+#### Opciones de certificado para distribución pública
+
+| Opción | Costo aproximado | Requisitos y notas |
+| --- | --- | --- |
+| **SignPath Foundation** | Gratis | Solo proyectos Open Source públicos con licencia aprobada por OSI, sin código propietario y compilados desde CI/CD (GitHub Actions, GitLab CI, etc.). El publicador figura como *SignPath Foundation*. *(Requiere hacer público el repo si hoy es privado).* |
+| **Certum Open Source Code Signing** | ~€25–€49 / año | Para desarrolladores individuales de proyectos Open Source (firma en la nube *SimplySign*). Forma parte del programa raíz de Microsoft, aunque un binario recién compilado puede tardar en ganar reputación en SmartScreen hasta acumular descargas. |
+| **Azure Artifact Signing** *(antes Trusted Signing)* | \$9.99 USD / mes (~5.000 firmas/mes) | Firma en la nube sin token físico. La validación para **desarrolladores individuales** está restringida a **EE. UU. y Canadá**; fuera de esos países exige una organización/empresa registrada en un país habilitado. |
+| **CA comercial (DigiCert, Sectigo, SSL.com, GlobalSign)** | \$200–\$600+ USD / año | Válido para cualquier proyecto (público o privado); requiere token HSM/USB o firma en la nube de la CA. |
+
+*(Nota: publicar como MSIX en Microsoft Store evita pagar certificado externo porque Microsoft firma el paquete, pero está descartado en la §2 porque virtualiza `HKCU`, instala en `WindowsApps` de solo lectura y rompe asociaciones, `SendTo`, menú contextual y el auto-update in-place).*
 
 ---
 
@@ -251,17 +276,26 @@ El helper del updater **no** usa flags: se identifica por variables `WAILS_UPDAT
 - **Cola ocupada**: `Queue.Close()` cancela la subida en curso. Exponer `Queue.Busy()` y confirmar o esperar antes de reiniciar.
 - **Relaunch sin `--minimized`**: el helper relanza `go2drive.exe` sin argumentos; si el usuario no está logueado puede abrir el login. Aceptable, documentarlo.
 - **Antivirus / archivo bloqueado**: el helper reintenta y hace rollback.
-- **Sin Authenticode**: el auto-update no lleva Mark-of-the-Web, así que no dispara SmartScreen, pero Defender/AV puede desconfiar; las descargas manuales sí muestran SmartScreen. Deuda pendiente para distribución pública.
+- **Sin Authenticode (Smart App Control / SmartScreen):** aunque el auto-update descarga sin Mark-of-the-Web y evita el aviso de descarga manual de SmartScreen, en equipos con **Smart App Control** activo (Windows 11) cualquier `.exe` nuevo sin reputación ni firma Authenticode puede ser **bloqueado directamente sin opción de omitir** al relanzarse tras el swap. Por eso la firma Authenticode (§5.4) es obligatoria para distribución pública sin bloqueos; mientras no haya firma, documentar en `RELEASE_NOTES.md` que es un binario sin firmar.
 - **Multi-usuario**: cada usuario tiene su `%LOCALAPPDATA%`; el exe puede ser compartido. Si está en una ruta de otro usuario sin permiso de escritura, cae en el caso “no escribible”.
 - **Bootstrap**: los equipos con `0.1.0` no tienen updater; la primera actualización a `0.2.0` es manual, una sola vez.
 
 ---
 
-## 8. Pipeline de release (agente + desarrollador)
+## 8. Pipeline de release (GitHub Actions + SignPath + validación local)
 
-Hoy no hay CI (no existe `.gitlab-ci.yml`). Separar **preparar** de **publicar**.
+Con la migración a GitHub público, el pipeline oficial pasa a **GitHub Actions** (`windows-latest`) en `.github/workflows/release.yml` para cumplir el requisito de SignPath Foundation (build reproducible y verificable en CI, nunca desde PC local). Para pruebas locales E2E antes de publicar se mantienen tareas en `Taskfile.yml`.
 
-### 8.1 Agente — `task release:prepare VERSION=0.2.0`
+### 8.1 Prerrequisitos únicos de migración a GitHub + SignPath
+
+Antes de publicar en GitHub o solicitar el alta en **SignPath Foundation**:
+
+1. **Auditoría de historial Git:** verificar que ningún commit previo en `main` (ni otras ramas a migrar) contenga `.env`, `token.json`, `GO2DRIVE_CLIENT_SECRET` ni claves privadas.
+2. **Licencia OSI (`LICENSE`):** agregar archivo `LICENSE` en la raíz (ej. MIT o Apache-2.0); obligatorio para calificar como Open Source en SignPath.
+3. **Metadatos definitivos del binario:** reemplazar `My Company` / `My Product` en `build/config.yml` y `build/windows/info.json` por los valores reales de **Go2Drive**.
+4. **Secretos en GitHub Actions:** configurar `GO2DRIVE_CLIENT_ID`, `GO2DRIVE_CLIENT_SECRET`, la clave privada Ed25519 del feed (`UPDATER_ED25519_KEY`) y, tras la aprobación de SignPath, `SIGNPATH_API_TOKEN` / `SIGNPATH_ORGANIZATION_ID`.
+
+### 8.2 Validación local / Agente — `task release:prepare VERSION=0.2.0`
 
 1. Exigir worktree limpio, rama `main`, tag inexistente.
 2. `task version:check`: verificar coincidencia en
@@ -272,18 +306,19 @@ Hoy no hay CI (no existe `.gitlab-ci.yml`). Separar **preparar** de **publicar**
 4. `wails3 generate bindings` + `git diff --exit-code frontend/bindings`.
 5. `wails3 task build` con `GO2DRIVE_CLIENT_ID`/`GO2DRIVE_CLIENT_SECRET` (verificar el mensaje de credenciales embebidas).
 6. Smoke tests: `bin\go2drive.exe --version` y `--self-test`.
-7. Generar `release/vX.Y.Z/`: exe, `SHA256SUMS.txt`, `RELEASE_NOTES.md`, `stable.json` borrador.
-8. Test E2E local del updater: servir el manifest con un servidor local, compilar 0.1.0 y 0.2.0 (para esto conviene cambiar `version.Version` de `const` a `var` e inyectar con `-ldflags -X` en builds de prueba) y probar check → descarga → swap → relanzamiento, firma inválida, digest corrupto y directorio no escribible.
-9. Imprimir checklist. **No publicar.**
+7. Test E2E local del updater: servir `stable.json` con un servidor local, compilar dos versiones de prueba (cambiando `version.Version` de `const` a `var` para inyectar con `-ldflags -X`) y probar check → descarga → swap → relanzamiento, firma inválida, digest corrupto y directorio no escribible.
+8. Imprimir checklist. **No publicar desde local cuando SignPath esté activo.**
 
-### 8.2 Desarrollador — `task release:publish VERSION=0.2.0`
+### 8.3 Pipeline CI oficial (`.github/workflows/release.yml`) al crear tag `vX.Y.Z`
 
-1. Checklist manual: instalar la versión anterior, interceptar un `.docx`, actualizar, verificar la integración HKCU y el rollback ante un artefacto corrupto.
-2. Firmar `stable.json` con la clave Ed25519 → `stable.json.sig`.
-3. Publicar un release **draft**: subir `.exe` → `SHA256SUMS.txt` → `stable.json` → `stable.json.sig`; recién ahí publicar. Así nadie ve un manifest apuntando a un asset inexistente.
-4. Tag `vX.Y.Z` en `main`; opcionalmente espejar el binario a la rama `releases` de GitLab para descarga humana.
+1. Ejecutar en `windows-latest`: `task version:check`, `go vet ./...`, `go test ./...` y verificación de `frontend/bindings`.
+2. Compilar `go2drive.exe` con `wails3 task build` usando los secretos `GO2DRIVE_CLIENT_ID` y `GO2DRIVE_CLIENT_SECRET`.
+3. Subir `go2drive.exe` como artefacto de workflow y enviarlo a **SignPath Foundation** (`signpath/github-action-submit-signing-request`) para firma **Authenticode** + timestamp RFC 3161 *(mientras SignPath esté en trámite de aprobación, este paso es condicional/omitido y el binario se marca como sin firmar en las notas).*
+4. Sobre el `.exe` **ya firmado**, calcular `SHA256SUMS.txt` y generar `stable.json`.
+5. Firmar `stable.json` con la clave privada Ed25519 (`UPDATER_ED25519_KEY`) → `stable.json.sig`.
+6. Crear el Release en **GitHub Releases** en estado **Draft**, subir `.exe` → `SHA256SUMS.txt` → `stable.json` → `stable.json.sig`, y publicar al final (después de probar la versión nueva si corresponde).
 
-Cuando exista un runner Windows (GitHub Actions o GitLab self-hosted), mover los pasos 1–7 a CI con un job manual de publicación.
+*(La rama huérfana `releases` de GitLab queda únicamente como archivo histórico de `v0.1.0` y se deprecia al completar la migración a GitHub Releases).*
 
 ---
 
@@ -305,28 +340,35 @@ Cuando exista un runner Windows (GitHub Actions o GitLab self-hosted), mover los
 | `internal/processor/processor.go` | `Busy()` (opcional, para no cortar subidas). |
 | `frontend/index.html` | Tarjeta “Actualizaciones” en la pestaña Sistema. |
 | `frontend/src/main.ts` | Bindings, estados, progreso y acciones. |
-| `Taskfile.yml` | `version:check`, `release:prepare`, `release:publish`. |
-| `RELEASING.md` | Pipeline de feed firmado y orden de publicación. |
+| `Taskfile.yml` | `version:check`, `release:prepare` (validación y test E2E local). |
+| `LICENSE` (nuevo) | Licencia OSI (MIT / Apache-2.0) requerida para repo público y SignPath Foundation. |
+| `build/config.yml` y `build/windows/info.json` | Metadatos definitivos de Go2Drive (reemplazar `My Company` / `My Product`). |
+| `.github/workflows/release.yml` (nuevo) | Build en `windows-latest`, firma Authenticode (SignPath), firma Ed25519 y subida a GitHub Releases. |
+| `RELEASING.md` | Transición de rama `releases` de GitLab a GitHub Releases + SignPath. |
 | `SPEC.md` | Módulo de actualizaciones y fin de la limitación “canal de actualización”. |
 
 ---
 
-## 10. Fases
+## 10. Hitos validables y testeables
 
-| Fase | Contenido |
-| --- | --- |
-| **0.2.0 — base** | `--version`, `--self-test`, `internal/update/feed`, `app.Updater` + `WindowNone`, `HandleHelperMode` temprano, tarjeta Actualizaciones (check/descargar/reiniciar), scripts `release:prepare`/`release:publish`, feed en GitHub Releases. |
-| **0.3.0 — comodidad** | Chequeo automático, tray + toast, skip persistente, detección de directorio no escribible con fallback manual y aviso de cola ocupada. |
-| **0.4.0+ — robustez** | Authenticode, CI con runner Windows, canal `beta`, arm64 y deltas solo si el binario crece. |
+El roadmap se divide en **5 hitos incrementales**, cada uno con alcance acotado y verificación objetiva antes de pasar al siguiente:
+
+| Hito | Alcance | Cómo se valida / testea |
+| --- | --- | --- |
+| **Hito 1 — Migración a GitHub y preparación OSS** | Auditoría de historial Git sin secretos, archivo `LICENSE` (OSI), metadatos definitivos en `build/config.yml` y `build/windows/info.json`, repo público en GitHub y secretos OAuth en GitHub Actions. | Revisión de `git log` sin `.env`/`token.json`; `go vet ./...`, `go test ./...`, `wails3 task build` y verificación de *Propiedades → Detalles* en `bin\go2drive.exe`. |
+| **Hito 2 — Núcleo puro del updater, config y CLI** | `internal/update/` (`pubkey.go`, `feed.go`, `state.go`, `writable_windows.go`), `auto_check_updates`/`update_channel` en `internal/config/config.go` y flags `--version`/`--self-test` en `internal/cli/cli.go`. | `go test ./internal/update/... ./internal/config/... ./internal/cli/...` con `httptest.Server` (manifest válido, firma rota, downgrade, URL relativa, directorio no escribible, migración de `config.json`); ejecutar `bin\go2drive.exe --version` y `--self-test` (exit `0` sin levantar Wails/daemon). |
+| **Hito 3 — Integración Wails, UI, tray y E2E local** | `updater.HandleHelperMode()` al inicio de `main.go`, `app.Updater.Init(...)` con `WindowNone`, `Queue.Busy()`, servicio/eventos en `internal/ui`, ítem en `internal/tray`, toast único en `internal/notify` y tarjeta **Actualizaciones** en `frontend/`. | `wails3 generate bindings`, `npm run build` (`frontend/`), `go vet ./...`, `go test ./...`, `wails3 task build` + **test E2E con servidor HTTP local**: check → descarga → `StateReady` → reinicio → swap por helper → relanzamiento, firma inválida, digest corrupto con rollback, cola ocupada y carpeta solo lectura. |
+| **Hito 4 — Pipeline CI en GitHub Actions y `v0.2.0`** | Tareas `version:check` y `release:prepare` en `Taskfile.yml`; workflow `.github/workflows/release.yml` en `windows-latest` que compila, genera `SHA256SUMS.txt`, crea y firma `stable.json` (`stable.json.sig`) y sube Draft Release en GitHub. | Ejecutar workflow con `v0.2.0` (instalación manual única desde `0.1.0`) y un release de prueba `0.2.1`; verificar descarga anónima (`200 OK` en `releases/latest/download/stable.json`), SHA-256 coincidente y auto-actualización real `0.2.0 → 0.2.1`. |
+| **Hito 5 — Firma gratuita OSS con SignPath Foundation** | Postulación del repo público en SignPath, alta de `SIGNPATH_API_TOKEN` / `SIGNPATH_ORGANIZATION_ID` y paso `signpath/github-action-submit-signing-request` en `.github/workflows/release.yml` **antes** de calcular hashes/manifest. *(Luego: canal `beta`, `arm64`, deltas si aplica).* | Verificar firma Authenticode + timestamp (`Get-AuthenticodeSignature .\go2drive.exe` → `Valid`) y probar descarga manual + auto-update en Windows 11 con **Smart App Control** activado sin bloqueos. |
 
 ---
 
-## 11. Decisiones abiertas (confirmar antes de implementar)
+## 11. Decisiones (resueltas y abiertas)
 
-1. **Hosting del feed**: GitHub Releases público (rápido, gratis) vs Cloudflare R2 con dominio propio (más control).
-2. **UX de instalación**: solo aviso + botón “Reiniciar y actualizar” (recomendado) vs “instalar al salir” / automático.
-3. **Firma**: manifest completo firmado con provider propio (recomendado) vs `providers/endpoint` con firma solo del digest (acepta riesgo de downgrade).
-4. **Pipeline**: script local firmado por el desarrollador (encaja con el flujo actual) vs CI con runner Windows desde el inicio.
+1. **Hosting del feed (RESUELTO):** **GitHub Releases público** en el mismo repositorio migrado a GitHub (`https://github.com/<owner>/go2drive/releases/latest/download/stable.json`).
+2. **Pipeline y firma del binario (RESUELTO):** **GitHub Actions (`windows-latest`) + SignPath Foundation** (gratuito para proyectos Open Source).
+3. **UX de instalación (por confirmar):** solo aviso + botón “Reiniciar y actualizar” (recomendado) vs “instalar al salir” / automático.
+4. **Firma del feed (por confirmar):** manifest completo firmado (`stable.json` + `stable.json.sig`) con provider propio (recomendado) vs `providers/endpoint` con firma solo del digest (acepta riesgo de downgrade).
 
 ---
 
@@ -346,14 +388,36 @@ Cuando exista un runner Windows (GitHub Actions o GitLab self-hosted), mover los
 
 ---
 
-## 13. Checklist para retomar la implementación
+## 13. Checklist por hitos para retomar en próximas sesiones
 
-- [ ] Confirmar las 4 decisiones de la §11.
-- [ ] Crear `internal/update/feed` + tests (manifest firmado, URL relativa, semver, errores).
-- [ ] Agregar `updater.HandleHelperMode()` al inicio de `main.go` (antes del mutex).
-- [ ] Inicializar `app.Updater` con `WindowNone` y el provider propio.
-- [ ] Agregar `--version` y `--self-test` al fast-path CLI.
-- [ ] Persistir `update-state.json` y la detección de directorio escribible.
-- [ ] Exponer los métodos/eventos en `internal/ui` y la tarjeta en el frontend.
-- [ ] Agregar las tareas `version:check`, `release:prepare` y `release:publish`.
-- [ ] Publicar el primer release `0.2.0` y probar el ciclo completo desde `0.1.0` (actualización manual inicial).
+### Hito 1 — Migración a GitHub y preparación Open Source
+- [ ] Auditar historial Git para confirmar que no existan `.env`, `token.json` ni secretos en commits pasados.
+- [ ] Agregar archivo `LICENSE` en la raíz (licencia aprobada por OSI).
+- [ ] Reemplazar metadatos de plantilla (`My Company` / `My Product`) en `build/config.yml` y `build/windows/info.json`.
+- [ ] Crear el repositorio público en GitHub, subir `main` y configurar secretos (`GO2DRIVE_CLIENT_ID`, `GO2DRIVE_CLIENT_SECRET`).
+- [ ] **Validación:** `go vet ./...`, `go test ./...`, `wails3 task build` y verificar metadatos reales en el `.exe`.
+
+### Hito 2 — Núcleo del updater, config y fast-path CLI
+- [ ] Confirmar las 2 decisiones pendientes de la §11 (UX de instalación y provider con manifest completo).
+- [ ] Generar par de claves Ed25519 (privada en GitHub Secret `UPDATER_ED25519_KEY`, pública en `internal/update/pubkey.go`).
+- [ ] Crear `internal/update/` (`feed.go`, `pubkey.go`, `state.go`, `writable_windows.go`) + tests unitarios.
+- [ ] Agregar `auto_check_updates` y `update_channel` en `internal/config/config.go` (+ tests de migración desde `config.json` viejo).
+- [ ] Agregar `--version` y `--self-test` en `internal/cli/cli.go` (+ tests).
+- [ ] **Validación:** `go test ./internal/update/... ./internal/config/... ./internal/cli/...` y probar `bin\go2drive.exe --version` / `--self-test`.
+
+### Hito 3 — Integración Wails, UI, tray y E2E local
+- [ ] Agregar `updater.HandleHelperMode()` al inicio de `main.go` (antes del mutex) e inicializar `app.Updater` con `WindowNone`.
+- [ ] Exponer `Busy()` en `internal/processor/processor.go`.
+- [ ] Exponer métodos y eventos en `internal/ui/service.go`, tarjeta **Actualizaciones** en `frontend/` (`index.html`, `src/main.ts`), ítem dinámico en `internal/tray/tray.go` y toast único por versión en `internal/notify`.
+- [ ] **Validación:** `wails3 generate bindings`, `npm run build`, `go vet ./...`, `go test ./...`, `wails3 task build` + test E2E local del swap (happy path, firma inválida, digest corrupto/rollback, cola ocupada y carpeta no escribible).
+
+### Hito 4 — Pipeline CI en GitHub Actions y lanzamiento `v0.2.0`
+- [ ] Agregar tareas `version:check` y `release:prepare` en `Taskfile.yml`.
+- [ ] Crear `.github/workflows/release.yml` en `windows-latest` (build, `SHA256SUMS.txt`, `stable.json`, `stable.json.sig` y Draft Release en GitHub).
+- [ ] **Validación:** publicar `v0.2.0` (actualización manual única desde `0.1.0`) y verificar un ciclo real `0.2.0 → 0.2.1` desde GitHub Releases (`releases/latest/download/stable.json`).
+
+### Hito 5 — Firma gratuita OSS con SignPath Foundation
+- [ ] Postular el repositorio público de GitHub en [signpath.org](https://signpath.org/open-source).
+- [ ] Una vez aprobado, vincular el conector de SignPath en GitHub y agregar `SIGNPATH_API_TOKEN` / `SIGNPATH_ORGANIZATION_ID` en GitHub Secrets.
+- [ ] Activar `signpath/github-action-submit-signing-request` en `.github/workflows/release.yml` **antes** del cálculo de `SHA256SUMS.txt` y `stable.json`.
+- [ ] **Validación:** verificar `Get-AuthenticodeSignature .\go2drive.exe` (`Valid` + timestamp) y probar descarga manual + auto-update en Windows 11 con **Smart App Control** activado sin bloqueos.

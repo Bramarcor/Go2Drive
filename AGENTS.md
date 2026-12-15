@@ -75,7 +75,7 @@ go2drive/
 * Al cambiarla, actualizá también `build/config.yml`, `frontend/package.json`, `frontend/package-lock.json`, `build/windows/info.json`, `build/windows/wails.exe.manifest`, los metadatos MSIX/NSIS y los archivos de plataforma que correspondan.
 * No edites la versión solo en el README: el release debe quedar coherente en todos los metadatos.
 * Para un binario distribuible usá `wails3 task build` con `GO2DRIVE_CLIENT_ID` y `GO2DRIVE_CLIENT_SECRET` en `.env` o en el entorno; no uses un `go build -H windowsgui` a secas.
-* El proceso completo de publicación en la rama `releases` está en [`RELEASING.md`](RELEASING.md).
+* El proceso completo de publicación (`v0.1.0` en la rama `releases` y transición planificada a GitHub Releases) está en [`RELEASING.md`](RELEASING.md).
 
 ### 2.7. Actualizaciones (diseño aprobado, pendiente de implementación)
 * El mecanismo es el updater nativo de Wails v3 (`app.Updater`, paquete `pkg/updater`). **No** agregues un updater propio, un `.exe` auxiliar ni un instalador silencioso como mecanismo de actualización.

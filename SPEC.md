@@ -326,7 +326,7 @@ El diseño completo está en [`UPDATES.md`](UPDATES.md). Resumen de las decision
 * Se usa el updater nativo de Wails v3 (`app.Updater`), que reutiliza el mismo binario como helper de swap: no agrega un `.exe` auxiliar ni requiere CGO.
 * El `.exe` se reemplaza **en su ruta actual**. Las asociaciones HKCU, el Run key, SendTo y los ProgIDs apuntan a `os.Executable()`, así que no hay que reinstalar ni reescribir el registro.
 * El feed es un manifest público (`stable.json`) con digest SHA-256 y firma Ed25519; la clave privada nunca se commitea y la pública se embebe en el binario.
-* El repositorio GitLab es privado, por lo que la rama `releases` no puede ser el canal de descarga anónima: el feed vivirá en un host público (GitHub Releases o un bucket).
+* El repositorio actual en GitLab es privado, por lo que la rama `releases` no sirve para descargas anónimas: el plan acordado es migrar el proyecto a **GitHub público** para alojar el feed (`stable.json`) y los binarios en **GitHub Releases**, compilando y firmando con **GitHub Actions + SignPath Foundation** (ver [`UPDATES.md`](UPDATES.md)).
 * **Invariante:** `updater.HandleHelperMode()` debe ejecutarse antes del mutex de instancia única en `main.go`.
 * El binario `0.1.0` no incluye updater; la primera actualización a `0.2.0` se instala manualmente una sola vez.
 

@@ -371,7 +371,7 @@ Convenciones principales: Go sin CGO, errores con contexto, escritura atómica d
 | Hitos 1-4: esqueleto, IPC/tray, OAuth2/Drive, Windows/toasts, UI y desinstalación | ✅ Implementado |
 | Release `0.1.0` con build de producción | ✅ Implementado (build local verificado) |
 | Canal de actualizaciones (feed firmado y swap in-place) | 📝 Diseñado, pendiente de implementación ([`UPDATES.md`](UPDATES.md)) |
-| Empaquetado NSIS/MSIX, firma y metadatos de producto definitivos | 🚧 Pendiente |
+| Migración a GitHub público, metadatos definitivos y firma OSS (SignPath) | 🚧 Planificado ([`UPDATES.md`](UPDATES.md)) |
 
 Limitaciones: solo Windows, una cuenta a la vez, cola en memoria, sin vigilancia de carpetas, sin historial en la UI, UI solo en español y metadatos de producto aún de plantilla.
 
