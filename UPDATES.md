@@ -395,7 +395,7 @@ El roadmap se divide en **5 hitos incrementales**, cada uno con alcance acotado 
 - [x] Agregar archivo `LICENSE` en la raíz (MIT, © 2026 Bramarcor).
 - [x] Reemplazar metadatos de plantilla (`My Company` / `My Product`) en `build/config.yml`, `build/windows/info.json` y assets de todas las plataformas (`Bramarcor` / `Go2Drive` / `com.bramarcor.go2drive`).
 - [x] Crear el repositorio público en GitHub (`https://github.com/Bramarcor/Go2Drive`) y subir `main`.
-- [ ] Configurar secretos (`GO2DRIVE_CLIENT_ID`, `GO2DRIVE_CLIENT_SECRET`) en GitHub Actions.
+- [x] Configurar secretos (`GO2DRIVE_CLIENT_ID`, `GO2DRIVE_CLIENT_SECRET`) en GitHub Actions.
 - [x] **Validación:** `go vet ./...`, `go test ./...`, `wails3 task build` y verificar metadatos reales en el `.exe`.
 
 ### Hito 2 — Núcleo del updater, config y fast-path CLI
