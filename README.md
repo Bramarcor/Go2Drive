@@ -96,7 +96,7 @@ El detalle de arranque, cola de 3 workers, esquema SQLite, registro de Windows y
 
 | Herramienta | Versión |
 | --- | --- |
-| Go | 1.26+ (`go.mod` fija `1.26.0`) |
+| Go | 1.26+ (`go.mod` fija `1.26.0` y `toolchain go1.27.5`) |
 | Wails CLI | `v3.1.0` |
 | Node.js / npm | Node 20.19+ o 22.12+ (Vite 8) |
 | WebView2 | Runtime reciente |
@@ -104,7 +104,7 @@ El detalle de arranque, cola de 3 workers, esquema SQLite, registro de Windows y
 
 **Versiones fijadas por el proyecto:** Wails `v3.1.0` · `@wailsio/runtime` `3.1.0` · Vite `8.4.0` · TypeScript `4.9.5` · `modernc.org/sqlite` `v1.63.0` · `go-winio` `v0.6.4` · `x/oauth2` `v0.38.0` · `google.golang.org/api` `v0.317.0`.
 
-Validado con Go `1.27.4`, Node `26.13.0`, npm `11.20.0`, Windows 11 y WebView2 `158.0.4370.45`. Para consultar tu entorno:
+Validado con Go `1.27.5`, Node `26.13.0`, npm `11.20.0`, Windows 11 y WebView2 `158.0.4370.45`. Para consultar tu entorno:
 
 ```powershell
 go version

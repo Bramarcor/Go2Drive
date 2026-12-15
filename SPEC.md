@@ -1,7 +1,7 @@
 # SPEC.md — Go2Drive (Especificación Funcional y Técnica)
 
 > **Versión del documento:** `0.2.0` · **Actualizado:** 2026-12-15
-> **Implementación de referencia:** `bin\go2drive.exe` (Go 1.27.4, Wails v3.1.0)
+> **Implementación de referencia:** `bin\go2drive.exe` (Go 1.27.5, Wails v3.1.0)
 > **Documento vivo:** describe el comportamiento esperado del producto. Si algo no coincide con el código, la fuente de verdad es el código; este documento puede atrasarse respecto de refactors recientes.
 
 ## 1. Visión General y Alcance
