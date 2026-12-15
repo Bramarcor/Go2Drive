@@ -6,7 +6,7 @@ Go2Drive es una aplicación residente para **Windows 10/11** que intercepta docu
 
 Un solo ejecutable portable (`bin\go2drive.exe`, ~26 MB), escrito en **Go + Wails v3**, con datos aislados por usuario en `%LOCALAPPDATA%\Go2Drive\`.
 
-> **Versión 0.2.0** — actualización automática integrada y pipeline de releases en GitHub Actions.
+> **Versión 0.2.1** — actualización automática integrada y pipeline de releases en GitHub Actions.
 >
 > Documentación técnica completa: [`SPEC.md`](SPEC.md). Reglas para colaboradores y agentes: [`AGENTS.md`](AGENTS.md).
 >

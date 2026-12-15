@@ -1,6 +1,6 @@
 # SPEC.md — Go2Drive (Especificación Funcional y Técnica)
 
-> **Versión del documento:** `0.2.0` · **Actualizado:** 2026-12-15
+> **Versión del documento:** `0.2.1` · **Actualizado:** 2026-12-15
 > **Implementación de referencia:** `bin\go2drive.exe` (Go 1.27.5, Wails v3.1.0)
 > **Documento vivo:** describe el comportamiento esperado del producto. Si algo no coincide con el código, la fuente de verdad es el código; este documento puede atrasarse respecto de refactors recientes.
 
@@ -10,7 +10,7 @@
 
 * **Distribución:** ejecutable único portable (`go2drive.exe`, ~26 MB) sin permisos de administrador (`requestedExecutionLevel="asInvoker"`), con aislamiento total de datos por usuario de Windows bajo `%LOCALAPPDATA%\Go2Drive\`.
 * **Experiencia de usuario:** sin ventanas intrusivas durante el uso diario; opera silenciosamente desde la bandeja del sistema (*System Tray*) apoyándose en notificaciones nativas interactivas de Windows (Toast).
-* **Versión actual:** `0.2.0`. La versión canónica vive en `internal/version/version.go` y se replica en los metadatos de build.
+* **Versión actual:** `0.2.1`. La versión canónica vive en `internal/version/version.go` y se replica en los metadatos de build.
 
 ---
 
@@ -36,7 +36,7 @@
 * **Base de datos:** `modernc.org/sqlite` con `PRAGMA journal_mode=WAL`.
 * **IPC/Win32:** `go-winio`, `golang.org/x/sys/windows` y `golang.org/x/sys/windows/registry`.
 * **Concurrencia:** `singleflight` para deduplicar carpetas de Drive.
-* **Versión:** `internal/version.Version = "0.2.0"`; se registra en `app.log` al arrancar.
+* **Versión:** `internal/version.Version = "0.2.1"`; se registra en `app.log` al arrancar.
 
 ---
 

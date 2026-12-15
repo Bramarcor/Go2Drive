@@ -24,7 +24,7 @@ go2drive/
 │   ├── tray/                   # System Tray nativo de Wails v3 y menú dinámico
 │   ├── notify/                 # Notificaciones Toast vía servicio oficial de Wails v3 + AUMID
 │   ├── fileicons/              # Iconos .ico por familia (Word/Excel/PowerPoint/genérico)
-│   ├── version/                # Versión canónica de la aplicación (0.2.0)
+│   ├── version/                # Versión canónica de la aplicación (0.2.1)
 │   ├── win32/                  # Mutex, Registro HKCU, SendTo, Papelera (SHFileOperationW), AUMID, portapapeles
 │   └── browser/                # Escáner de perfiles Local State (Chrome/Edge/Brave) y apertura URL
 └── frontend/                   # Vite + TypeScript vanilla (sin framework de UI)
@@ -71,7 +71,7 @@ go2drive/
 * **Escritura atómica de archivos:** Al guardar `config.json` o `token.json`, escribí primero a un archivo `.tmp` en el mismo directorio y luego renombrá (`os.Rename`) para evitar corrupción ante cortes de energía o cierres abruptos.
 
 ### 2.6. Versión y Release
-* La versión canónica vive en `internal/version/version.go` (hoy `0.2.0`) y se registra en `app.log` al arrancar el daemon.
+* La versión canónica vive en `internal/version/version.go` (hoy `0.2.1`) y se registra en `app.log` al arrancar el daemon.
 * Al cambiarla, actualizá también `build/config.yml`, `frontend/package.json`, `frontend/package-lock.json`, `build/windows/info.json`, `build/windows/wails.exe.manifest`, los metadatos MSIX/NSIS (`build/windows/nsis/wails_tools.nsh`), `build/android/app/build.gradle` (`versionCode` se incrementa manualmente) y los archivos de plataforma que correspondan; después validá con `wails3 task version:check`.
 * Cada release nueva requiere `release-notes/vX.Y.Z.md` y se valida localmente con `wails3 task release:prepare VERSION=X.Y.Z`; el tag `vX.Y.Z` dispara `.github/workflows/release.yml` (ver [`RELEASING.md`](RELEASING.md)).
 * No edites la versión solo en el README: el release debe quedar coherente en todos los metadatos.
