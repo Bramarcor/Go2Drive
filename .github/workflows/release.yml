@@ -65,6 +65,12 @@ jobs:
           fi
           echo "RELEASE_VERSION=${version}" >> "$GITHUB_ENV"
 
+      - name: Build frontend for go:embed
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run build --prefix frontend
+
       - name: Vet and test
         shell: bash
         run: |

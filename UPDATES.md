@@ -305,7 +305,7 @@ Antes de publicar en GitHub o solicitar el alta en **SignPath Foundation**:
    `build/windows/wails.exe.manifest`, MSIX (`X.Y.Z.0`), NSIS (`build/windows/nsis/wails_tools.nsh`),
    Linux, macOS, iOS y Android (`versionName`; `versionCode` se incrementa manualmente). Las menciones históricas en docs no se exigen.
 3. Exigir `release-notes/vX.Y.Z.md` no vacío.
-4. `go vet ./...`, `go test ./...`, `govulncheck` (`go run golang.org/x/vuln/cmd/govulncheck@latest ./...`).
+4. Construir el frontend (`npm run build --prefix frontend`) para que exista `frontend/dist` embebible; luego `go vet ./...`, `go test ./...`, `govulncheck` (`go run golang.org/x/vuln/cmd/govulncheck@latest ./...`).
 5. `wails3 generate bindings -clean=true -ts -i` + verificar que `frontend/bindings` no cambió.
 6. `wails3 task build` con `GO2DRIVE_CLIENT_ID`/`GO2DRIVE_CLIENT_SECRET` (verificar el mensaje de credenciales embebidas).
 7. Smoke tests: `bin\go2drive.exe --version` y `--self-test`.
@@ -314,7 +314,7 @@ Antes de publicar en GitHub o solicitar el alta en **SignPath Foundation**:
 
 ### 8.3 Pipeline CI oficial (`.github/workflows/release.yml`) al crear tag `vX.Y.Z`
 
-1. Ejecutar en `windows-latest`: validar tag/versión con `release-tool version-check --tag`, exigir `release-notes/vX.Y.Z.md`, `go vet ./...`, `go test ./...`, verificación de `frontend/bindings` y E2E del updater.
+1. Ejecutar en `windows-latest`: validar tag/versión con `release-tool version-check --tag`, exigir `release-notes/vX.Y.Z.md`, construir frontend (`npm run build --prefix frontend`) para `go:embed`, correr `go vet ./...`, `go test ./...`, verificación de `frontend/bindings` y E2E del updater.
 2. Compilar `go2drive.exe` con `wails3 task build` usando los secretos `GO2DRIVE_CLIENT_ID` y `GO2DRIVE_CLIENT_SECRET` (fallar si faltan).
 3. Copiar el binario a `dist/release/go2drive-windows-amd64.exe`. *(Hito 5: insertar aquí la firma **Authenticode** + timestamp RFC 3161 con **SignPath Foundation** antes de hashear; en Hito 4 se omite y las notas aclaran que el binario no está firmado.)*
 4. Con `cmd/release-tool manifest` y `UPDATER_ED25519_KEY`, sobre el `.exe` definitivo, generar `SHA256SUMS.txt`, `stable.json` (URL absoluta al tag, `publishedAt` = hora UTC del workflow) y `stable.json.sig`. La herramienta valida que la clave privada derive a la pública de `internal/update/pubkey.go`.

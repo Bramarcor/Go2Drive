@@ -102,22 +102,27 @@ func (p *prepareRunner) run() error {
 		return fmt.Errorf("%s está vacío", notesPath)
 	}
 
-	step("5/14 Ejecutando go vet ./...")
+	step("5/15 Construyendo frontend (frontend/dist para go:embed)")
+	if _, err := p.stream("npm", "run", "build", "--prefix", "frontend"); err != nil {
+		return err
+	}
+
+	step("6/15 Ejecutando go vet ./...")
 	if _, err := p.stream("go", "vet", "./..."); err != nil {
 		return err
 	}
 
-	step("6/14 Ejecutando go test ./...")
+	step("7/15 Ejecutando go test ./...")
 	if _, err := p.stream("go", "test", "./..."); err != nil {
 		return err
 	}
 
-	step("7/14 Ejecutando govulncheck")
+	step("8/15 Ejecutando govulncheck")
 	if _, err := p.stream("go", "run", "golang.org/x/vuln/cmd/govulncheck@latest", "./..."); err != nil {
 		return err
 	}
 
-	step("8/14 Regenerando y verificando frontend/bindings")
+	step("9/15 Regenerando y verificando frontend/bindings")
 	if _, err := p.stream("wails3", "generate", "bindings", "-clean=true", "-ts", "-i"); err != nil {
 		return err
 	}
@@ -133,14 +138,14 @@ func (p *prepareRunner) run() error {
 		return fmt.Errorf("frontend/bindings cambió al regenerar; commiteá los bindings actualizados y reintentá:\n%s", strings.TrimRight(bindingsStatus, "\n"))
 	}
 
-	step("9/14 Verificando credenciales OAuth")
+	step("10/15 Verificando credenciales OAuth")
 	clientID, clientSecret := credentials(p.root)
 	if clientID == "" || clientSecret == "" {
 		return fmt.Errorf("faltan GO2DRIVE_CLIENT_ID y/o GO2DRIVE_CLIENT_SECRET (exportalos o definilos en .env)")
 	}
 	fmt.Println("  OK: credenciales OAuth presentes")
 
-	step("10/14 Compilando con wails3 task build")
+	step("11/15 Compilando con wails3 task build")
 	buildOut, err := p.stream("wails3", "task", "build")
 	if err != nil {
 		return err
@@ -150,7 +155,7 @@ func (p *prepareRunner) run() error {
 	}
 
 	exePath := filepath.Join(p.root, "bin", "go2drive.exe")
-	step("11/14 Ejecutando smoke tests sobre bin/go2drive.exe")
+	step("12/15 Ejecutando smoke tests sobre bin/go2drive.exe")
 	if _, err := os.Stat(exePath); err != nil {
 		return fmt.Errorf("no se encontró %s: %w", exePath, err)
 	}
@@ -170,12 +175,12 @@ func (p *prepareRunner) run() error {
 	}
 	fmt.Printf("  OK: --version=%s, --self-test ok\n", p.version)
 
-	step("12/14 Ejecutando E2E local del updater")
+	step("13/15 Ejecutando E2E local del updater")
 	if _, err := p.stream("go", "test", "-tags=e2e", "./internal/update", "-run", "TestE2ELocalUpdaterSwap", "-v", "-count=1"); err != nil {
 		return err
 	}
 
-	step("13/14 Verificando que la validación no haya dejado cambios")
+	step("14/15 Verificando que la validación no haya dejado cambios")
 	finalStatus, err := runCaptureIn(p.root, "git", "status", "--porcelain")
 	if err != nil {
 		return err
@@ -184,7 +189,7 @@ func (p *prepareRunner) run() error {
 		return fmt.Errorf("la validación modificó archivos versionados; revisalos y commitealos antes de continuar:\n%s", strings.TrimRight(finalStatus, "\n"))
 	}
 
-	step("14/14 Checklist de publicación")
+	step("15/15 Checklist de publicación")
 	fmt.Printf(`release:prepare OK para Go2Drive %[1]s.
 
 Checklist (release:prepare no crea commits, tags ni publica):

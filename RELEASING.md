@@ -91,12 +91,13 @@ La tarea **no crea commits, tags ni publica**. Verifica en orden:
 1. Worktree limpio, rama `main` y tag `vX.Y.Z` inexistente.
 2. `version:check` contra `VERSION`.
 3. Existencia de `release-notes/vX.Y.Z.md`.
-4. `go vet ./...`, `go test ./...` y `govulncheck` (`go run golang.org/x/vuln/cmd/govulncheck@latest ./...`).
-5. `frontend/bindings` sin cambios tras regenerarlo.
-6. `wails3 task build` con credenciales OAuth embebidas.
-7. Smoke tests: `bin\go2drive.exe --version` y `--self-test`.
-8. E2E local del updater (`release:e2e`): swap/relanzamiento real con helper, firma inválida y digest corrupto.
-9. Que la validación no haya dejado archivos versionados modificados.
+4. Build del frontend (`npm run build --prefix frontend`) para que `frontend/dist` exista antes de `go:embed`.
+5. `go vet ./...`, `go test ./...` y `govulncheck` (`go run golang.org/x/vuln/cmd/govulncheck@latest ./...`).
+6. `frontend/bindings` sin cambios tras regenerarlo.
+7. `wails3 task build` con credenciales OAuth embebidas.
+8. Smoke tests: `bin\go2drive.exe --version` y `--self-test`.
+9. E2E local del updater (`release:e2e`): swap/relanzamiento real con helper, firma inválida y digest corrupto.
+10. Que la validación no haya dejado archivos versionados modificados.
 
 Al final imprime el checklist de publicación.
 
@@ -112,7 +113,7 @@ git push origin v0.2.0
 El workflow `.github/workflows/release.yml` se ejecuta en `windows-latest` al pushear tags `v*.*.*`:
 
 1. Valida que el tag sea `v` + `internal/version.Version` y que existan las notas.
-2. Instala Go, Node, Wails CLI `v3.1.0`, dependencias del frontend y de `build/icon-work`.
+2. Instala Go 1.27.5, Node, Wails CLI `v3.1.0`, dependencias del frontend y de `build/icon-work`, y construye `frontend/dist` para `go:embed`.
 3. Corre `go vet`, `go test`, verificación de bindings y E2E del updater.
 4. Compila con `GO2DRIVE_CLIENT_ID` / `GO2DRIVE_CLIENT_SECRET` y verifica el mensaje de credenciales embebidas.
 5. Copia `bin/go2drive.exe` a `dist/release/go2drive-windows-amd64.exe`.
