@@ -51,6 +51,8 @@ El mismo binario cumple tres roles según `os.Args`. **Es obligatorio evaluar lo
 | **Disparador CLI** | `go2drive.exe "C:\ruta\archivo.docx"` | Conecta al Named Pipe con timeout de 200 ms; si no hay daemon, lanza `--minimized` y reintenta cada 100 ms hasta 5 s. Envía la ruta y espera el `ACK` para salir. |
 | **Daemon residente** | `go2drive.exe` o `go2drive.exe --minimized` | Adquiere el mutex global. Si ya hay una instancia, le envía `CMD_SHOW_CONFIG` y sale. Levanta tray, SQLite, OAuth, cola y pipe. |
 | **Desinstalador** | `go2drive.exe --uninstall` | Envía `CMD_QUIT`, espera a que el daemon libere el mutex (hasta 5 s), elimina la integración de `HKCU` y pregunta si borrar los datos locales. |
+| **Versión** | `go2drive.exe --version` | Imprime `version.Version` en stdout y sale 0 sin tocar Wails. |
+| **Autodiagnóstico** | `go2drive.exe --self-test` | Valida config, SQLite y Named Pipe en un directorio temporal y sale 0 (o 1 si falla) sin UI ni daemon. |
 
 Detalles del disparador:
 
@@ -60,7 +62,7 @@ Detalles del disparador:
 
 ### 3.2. Orden de arranque del daemon
 
-1. `cli.HandleEarlyExit(os.Args[1:])`. Si es un archivo o `--uninstall`, termina sin tocar Wails.
+1. `cli.HandleEarlyExit(os.Args[1:])`. Si es un archivo, `--uninstall`, `--version` o `--self-test`, termina sin tocar Wails.
 2. Adquiere `Global\Go2DriveSingleInstanceMutex`; si ya existe, pide mostrar la configuración y sale.
 3. Crea `%LOCALAPPDATA%\Go2Drive\` y redirige el *crash output* a `crash.log`.
 4. Abre `app.log` (rotativo) y carga `config.json` (lo crea con defaults si falta).
@@ -198,7 +200,9 @@ CREATE INDEX IF NOT EXISTS idx_uploaded_at
   "context_menu_enabled": true,
   "sendto_shortcut_enabled": true,
   "custom_client_id": "",
-  "custom_client_secret": ""
+  "custom_client_secret": "",
+  "auto_check_updates": true,
+  "update_channel": "stable"
 }
 ```
 

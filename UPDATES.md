@@ -1,6 +1,6 @@
 # UPDATES.md — Sistema de actualizaciones de Go2Drive
 
-> **Estado:** diseño aprobado, **sin implementar**. Este documento es la fuente de verdad para las próximas sesiones de trabajo.
+> **Estado:** núcleo del updater (Hito 2) implementado; integración Wails/UI/pipeline pendiente (Hitos 3-5). Este documento es la fuente de verdad para las próximas sesiones de trabajo.
 > **Rama:** `Update-functionality` · **Base:** `0.1.0` · **Actualizado:** 2026-12-14
 > **Alcance:** cómo una instalación existente detecta, descarga, verifica e instala un release nuevo sin reinstalar, sin UAC y sin tocar el registro.
 > **Estrategia acordada:** migrar el repositorio a **GitHub público**, usar **GitHub Releases** como canal de distribución/feed del updater y postular a **SignPath Foundation** (gratuito para proyectos Open Source) para firmar cada `.exe` automáticamente desde **GitHub Actions** (`windows-latest`).
@@ -152,7 +152,8 @@ Así se autentican versión, URL, tamaño, digest y notas en una sola firma.
 
 - **Clave privada:** **fuera del repo**, en el gestor de secretos del desarrollador o variable protegida de CI.
 - **Clave pública:** commiteada en `internal/update/pubkey.go`.
-- **Alternativa rápida (menos segura):** `providers/endpoint` + `Config.PublicKey` firmando solo el digest.
+- **Formato acordado:** `UPDATER_ED25519_KEY` y la constante `publicKeyBase64` de `internal/update/pubkey.go` son base64 estándar de la semilla privada (32 bytes) y de la clave pública (32 bytes), respectivamente. `stable.json.sig` contiene en base64 la firma Ed25519 (64 bytes) sobre los bytes exactos de `stable.json`.
+- **Alternativa rápida (menos segura):** `providers/endpoint` + `Config.PublicKey` firmando solo el digest. *(Descartada: se implementó el provider propio con manifest completo firmado.)*
 
 ### 5.4 Firma Authenticode del binario (Windows / Smart App Control)
 
@@ -367,8 +368,8 @@ El roadmap se divide en **5 hitos incrementales**, cada uno con alcance acotado 
 
 1. **Hosting del feed (RESUELTO):** **GitHub Releases público** en el mismo repositorio migrado a GitHub (`https://github.com/<owner>/go2drive/releases/latest/download/stable.json`).
 2. **Pipeline y firma del binario (RESUELTO):** **GitHub Actions (`windows-latest`) + SignPath Foundation** (gratuito para proyectos Open Source).
-3. **UX de instalación (por confirmar):** solo aviso + botón “Reiniciar y actualizar” (recomendado) vs “instalar al salir” / automático.
-4. **Firma del feed (por confirmar):** manifest completo firmado (`stable.json` + `stable.json.sig`) con provider propio (recomendado) vs `providers/endpoint` con firma solo del digest (acepta riesgo de downgrade).
+3. **UX de instalación (RESUELTO):** solo aviso en UI/tray + botón “Reiniciar y actualizar”; el usuario decide cuándo reiniciar.
+4. **Firma del feed (RESUELTO):** manifest completo firmado (`stable.json` + `stable.json.sig`) con provider propio (`internal/update/feed.go`); `stable.json.sig` se verifica sobre los bytes exactos del manifest antes de parsearlo.
 
 ---
 
@@ -399,12 +400,13 @@ El roadmap se divide en **5 hitos incrementales**, cada uno con alcance acotado 
 - [x] **Validación:** `go vet ./...`, `go test ./...`, `wails3 task build` y verificar metadatos reales en el `.exe`.
 
 ### Hito 2 — Núcleo del updater, config y fast-path CLI
-- [ ] Confirmar las 2 decisiones pendientes de la §11 (UX de instalación y provider con manifest completo).
-- [ ] Generar par de claves Ed25519 (privada en GitHub Secret `UPDATER_ED25519_KEY`, pública en `internal/update/pubkey.go`).
-- [ ] Crear `internal/update/` (`feed.go`, `pubkey.go`, `state.go`, `writable_windows.go`) + tests unitarios.
-- [ ] Agregar `auto_check_updates` y `update_channel` en `internal/config/config.go` (+ tests de migración desde `config.json` viejo).
-- [ ] Agregar `--version` y `--self-test` en `internal/cli/cli.go` (+ tests).
-- [ ] **Validación:** `go test ./internal/update/... ./internal/config/... ./internal/cli/...` y probar `bin\go2drive.exe --version` / `--self-test`.
+- [x] Confirmar las 2 decisiones pendientes de la §11 (UX de instalación y provider con manifest completo).
+- [x] Generar par de claves Ed25519 (pública en `internal/update/pubkey.go`; privada fuera del repo, lista para cargar en el secret `UPDATER_ED25519_KEY`).
+- [ ] Cargar `UPDATER_ED25519_KEY` (base64 de la semilla de 32 bytes) en GitHub Actions Secrets.
+- [x] Crear `internal/update/` (`feed.go`, `semver.go`, `pubkey.go`, `state.go`, `writable_windows.go`, `writable_other.go`) + tests unitarios.
+- [x] Agregar `auto_check_updates` y `update_channel` en `internal/config/config.go` (+ tests de migración desde `config.json` viejo).
+- [x] Agregar `--version` y `--self-test` en `internal/cli/cli.go` (+ tests).
+- [x] **Validación:** `go test ./internal/update/... ./internal/config/... ./internal/cli/...`, `go vet ./...`, `go test ./...` y probar `bin\go2drive.exe --version` / `--self-test`.
 
 ### Hito 3 — Integración Wails, UI, tray y E2E local
 - [ ] Agregar `updater.HandleHelperMode()` al inicio de `main.go` (antes del mutex) e inicializar `app.Updater` con `WindowNone`.

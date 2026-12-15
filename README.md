@@ -291,9 +291,11 @@ Los cambios se guardan solos ~300 ms después de la última edición.
 .\bin\go2drive.exe --minimized        # daemon silencioso
 .\bin\go2drive.exe "C:\ruta\doc.docx" # disparador
 .\bin\go2drive.exe --uninstall        # quitar integración de Windows
+.\bin\go2drive.exe --version          # muestra la versión y sale
+.\bin\go2drive.exe --self-test        # autodiagnóstico aislado sin UI
 ```
 
-`--uninstall` pide confirmación para borrar `%LOCALAPPDATA%\Go2Drive`, no borra tus archivos de Drive ni el `.exe`.
+`--uninstall` pide confirmación para borrar `%LOCALAPPDATA%\Go2Drive`, no borra tus archivos de Drive ni el `.exe`. `--version` y `--self-test` son acciones rápidas: no inicializan Wails ni el daemon, y `--self-test` trabaja en un directorio temporal sin tocar tus datos.
 
 ## Referencia de `config.json`
 
@@ -320,6 +322,8 @@ Ubicación: `%LOCALAPPDATA%\Go2Drive\config.json`. Se escribe de forma atómica.
 | `sendto_shortcut_enabled` | `true` | Crear el acceso de "Enviar a". |
 | `custom_client_id` | `""` | Sobreescribe el `client_id` embebido. |
 | `custom_client_secret` | `""` | Sobreescribe el `client_secret` embebido. |
+| `auto_check_updates` | `true` | Buscar actualizaciones automáticamente. |
+| `update_channel` | `"stable"` | Canal de actualizaciones (`stable`). |
 
 ## Datos locales
 

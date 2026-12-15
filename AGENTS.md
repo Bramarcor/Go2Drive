@@ -12,7 +12,7 @@ go2drive/
 ├── Taskfile.yml                # Pipeline oficial (Task + wails3); incluye build/Taskfile.yml por plataforma
 ├── build/                      # Assets y Taskfiles de empaquetado (config.yml, windows/, darwin/, linux/, ...)
 ├── internal/
-│   ├── cli/                    # Parseo de os.Args: archivo, --minimized, --uninstall y salida temprana
+│   ├── cli/                    # Parseo de os.Args: archivo, --minimized, --uninstall, --version, --self-test y salida temprana
 │   ├── config/                 # Carga/guardado atómico de config.json, rutas %LOCALAPPDATA%\Go2Drive y logger rotativo
 │   ├── db/                     # SQLite (modernc.org/sqlite), migraciones y consultas WAL
 │   ├── auth/                   # OAuth2 loopback, token.json, refresh e invalid_grant
