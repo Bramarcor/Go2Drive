@@ -24,4 +24,6 @@ export interface Config {
     "sendto_shortcut_enabled": boolean;
     "custom_client_id": string;
     "custom_client_secret": string;
+    "auto_check_updates": boolean;
+    "update_channel": string;
 }

@@ -45,6 +45,8 @@ type Config struct {
 	SendToShortcutEnabled    bool     `json:"sendto_shortcut_enabled"`
 	CustomClientID           string   `json:"custom_client_id"`
 	CustomClientSecret       string   `json:"custom_client_secret"`
+	AutoCheckUpdates         bool     `json:"auto_check_updates"`
+	UpdateChannel            string   `json:"update_channel"`
 }
 
 // DefaultConfig returns a Config initialized with the default application values.
@@ -69,6 +71,8 @@ func DefaultConfig() *Config {
 		SendToShortcutEnabled:    true,
 		CustomClientID:           "",
 		CustomClientSecret:       "",
+		AutoCheckUpdates:         true,
+		UpdateChannel:            "stable",
 	}
 }
 
