@@ -1,6 +1,6 @@
 # UPDATES.md — Sistema de actualizaciones de Go2Drive
 
-> **Estado:** diseño aprobado, **sin implementar**. Este documento es la fuente de verdad para las próximas iteraciones.
+> **Estado:** diseño aprobado, **sin implementar**. Este documento es la fuente de verdad para las próximas sesiones de trabajo.
 > **Rama:** `Update-functionality` · **Base:** `0.1.0` · **Actualizado:** 2026-12-14
 > **Alcance:** cómo una instalación existente detecta, descarga, verifica e instala un release nuevo sin reinstalar, sin UAC y sin tocar el registro.
 > **Estrategia acordada:** migrar el repositorio a **GitHub público**, usar **GitHub Releases** como canal de distribución/feed del updater y postular a **SignPath Foundation** (gratuito para proyectos Open Source) para firmar cada `.exe` automáticamente desde **GitHub Actions** (`windows-latest`).
@@ -17,7 +17,7 @@ Que una instalación existente de Go2Drive:
 4. Lo reemplace **en la misma ruta** (sin reinstalar, sin UAC, sin tocar el registro).
 5. Se relance sola.
 
-Y que el release lo genere un pipeline reproducible cuando esté probado localmente.
+Y que el release lo genere un pipeline reproducible cuando el agente y el desarrollador lo hayan probado.
 
 ---
 
@@ -71,7 +71,7 @@ func main() {
 }
 ```
 
-Esta regla también está anotada en [`SPEC.md`](SPEC.md) (§10.3) para que no se rompa en un refactor.
+Esta regla también está anotada en [`AGENTS.md`](AGENTS.md) (§2.7) para que no se rompa en un refactor.
 
 ---
 
@@ -295,13 +295,13 @@ Antes de publicar en GitHub o solicitar el alta en **SignPath Foundation**:
 3. **Metadatos definitivos del binario:** reemplazar `My Company` / `My Product` en `build/config.yml` y `build/windows/info.json` por los valores reales de **Go2Drive**.
 4. **Secretos en GitHub Actions:** configurar `GO2DRIVE_CLIENT_ID`, `GO2DRIVE_CLIENT_SECRET`, la clave privada Ed25519 del feed (`UPDATER_ED25519_KEY`) y, tras la aprobación de SignPath, `SIGNPATH_API_TOKEN` / `SIGNPATH_ORGANIZATION_ID`.
 
-### 8.2 Validación local — `task release:prepare VERSION=0.2.0`
+### 8.2 Validación local / Agente — `task release:prepare VERSION=0.2.0`
 
 1. Exigir worktree limpio, rama `main`, tag inexistente.
 2. `task version:check`: verificar coincidencia en
    `internal/version/version.go`, `build/config.yml`, `frontend/package.json`,
    `frontend/package-lock.json`, `build/windows/info.json`,
-   `build/windows/wails.exe.manifest`, MSIX/NSIS y `README.md`/`SPEC.md` si mencionan versión.
+   `build/windows/wails.exe.manifest`, MSIX/NSIS y `README.md`/`SPEC.md`/`AGENTS.md` si mencionan versión.
 3. `go vet ./...`, `go test ./...`, `govulncheck`.
 4. `wails3 generate bindings` + `git diff --exit-code frontend/bindings`.
 5. `wails3 task build` con `GO2DRIVE_CLIENT_ID`/`GO2DRIVE_CLIENT_SECRET` (verificar el mensaje de credenciales embebidas).
@@ -388,7 +388,7 @@ El roadmap se divide en **5 hitos incrementales**, cada uno con alcance acotado 
 
 ---
 
-## 13. Checklist por hitos para retomar en próximas iteraciones
+## 13. Checklist por hitos para retomar en próximas sesiones
 
 ### Hito 1 — Migración a GitHub y preparación Open Source
 - [x] Auditar historial Git para confirmar que no existan `.env`, `token.json` ni secretos en commits pasados.
