@@ -1,6 +1,6 @@
 # SPEC.md — Go2Drive (Especificación Funcional y Técnica)
 
-> **Versión del documento:** `0.1.0` (primer release) · **Actualizado:** 2026-11-27
+> **Versión del documento:** `0.2.0` · **Actualizado:** 2026-12-15
 > **Implementación de referencia:** `bin\go2drive.exe` (Go 1.27.4, Wails v3.1.0)
 > **Documento vivo:** describe el comportamiento esperado del producto. Si algo no coincide con el código, la fuente de verdad es el código; este documento puede atrasarse respecto de refactors recientes.
 
@@ -10,7 +10,7 @@
 
 * **Distribución:** ejecutable único portable (`go2drive.exe`, ~26 MB) sin permisos de administrador (`requestedExecutionLevel="asInvoker"`), con aislamiento total de datos por usuario de Windows bajo `%LOCALAPPDATA%\Go2Drive\`.
 * **Experiencia de usuario:** sin ventanas intrusivas durante el uso diario; opera silenciosamente desde la bandeja del sistema (*System Tray*) apoyándose en notificaciones nativas interactivas de Windows (Toast).
-* **Versión actual:** `0.1.0` (primer release). La versión canónica vive en `internal/version/version.go` y se replica en los metadatos de build.
+* **Versión actual:** `0.2.0`. La versión canónica vive en `internal/version/version.go` y se replica en los metadatos de build.
 
 ---
 
@@ -36,7 +36,7 @@
 * **Base de datos:** `modernc.org/sqlite` con `PRAGMA journal_mode=WAL`.
 * **IPC/Win32:** `go-winio`, `golang.org/x/sys/windows` y `golang.org/x/sys/windows/registry`.
 * **Concurrencia:** `singleflight` para deduplicar carpetas de Drive.
-* **Versión:** `internal/version.Version = "0.1.0"`; se registra en `app.log` al arrancar.
+* **Versión:** `internal/version.Version = "0.2.0"`; se registra en `app.log` al arrancar.
 
 ---
 
@@ -291,7 +291,7 @@ La ventana se crea de forma diferida y los cambios se guardan solos ~300 ms desp
 
 ---
 
-## 10. Estado de Implementación (v0.1.0)
+## 10. Estado de Implementación (v0.2.0)
 
 | Hito / área | Estado |
 | --- | --- |
@@ -299,8 +299,9 @@ La ventana se crea de forma diferida y los cambios se guardan solos ~300 ms desp
 | **2. OAuth2 loopback, `invalid_grant`, SQLite WAL, SHA-256, `singleflight`, subida multipart/resumable y fallback** | ✅ Implementado |
 | **3. Integración Windows (`HKCU`, SendTo, menú contextual, ProgIDs, AUMID, "Aplicaciones predeterminadas") y notificaciones toast** | ✅ Implementado |
 | **4. Frontend de 4 pestañas, bindings, autosave, desinstalación por UI/CLI y build de release** | ✅ Implementado |
-| **5. Sistema de actualizaciones (feed firmado, descarga, UI/tray y swap in-place)** | ✅ Implementado (Hito 3; publicación vía CI/firma pendientes, ver [`UPDATES.md`](UPDATES.md)) |
-| **Empaquetado NSIS/MSIX, firma de código y metadatos de producto definitivos** | 🚧 Pendiente para distribución pública |
+| **5. Sistema de actualizaciones (feed firmado, descarga, UI/tray y swap in-place)** | ✅ Implementado (Hitos 2-3; ver [`UPDATES.md`](UPDATES.md)) |
+| **Pipeline de release en GitHub Actions (`version:check`, `release:prepare`, `release.yml`)** | ✅ Implementado (Hito 4); falta ejecutar la publicación real de `v0.2.0` y la prueba `v0.2.1` |
+| **Empaquetado NSIS/MSIX, firma de código y metadatos de producto definitivos** | 🚧 Pendiente de firma Authenticode con SignPath (Hito 5) |
 
 ### 10.1. Limitaciones conocidas
 
@@ -318,8 +319,8 @@ La ventana se crea de forma diferida y los cambios se guardan solos ~300 ms desp
 * Soportar múltiples cuentas de Google.
 * Vigilancia opcional de carpetas.
 * Historial visible en la UI.
-* Publicar el canal de actualizaciones vía GitHub Actions (Hitos 4-5 de [`UPDATES.md`](UPDATES.md)).
-* Firma de código e instalador definitivo.
+* Publicar `v0.2.0` y ejecutar el ciclo real `0.2.0 → 0.2.1` con el workflow de GitHub Actions ya implementado.
+* Firma de código con SignPath Foundation (Hito 5 de [`UPDATES.md`](UPDATES.md)) e instalador definitivo.
 * Internacionalización de la interfaz.
 
 ### 10.3. Sistema de actualizaciones (implementado en rama `Update-functionality`)
@@ -329,7 +330,7 @@ El diseño completo está en [`UPDATES.md`](UPDATES.md). Resumen de las decision
 * Se usa el updater nativo de Wails v3 (`app.Updater`), que reutiliza el mismo binario como helper de swap: no agrega un `.exe` auxiliar ni requiere CGO.
 * El `.exe` se reemplaza **en su ruta actual**. Las asociaciones HKCU, el Run key, SendTo y los ProgIDs apuntan a `os.Executable()`, así que no hay que reinstalar ni reescribir el registro.
 * El feed es un manifest público (`stable.json`) con digest SHA-256 y firma Ed25519; la clave privada nunca se commitea y la pública se embebe en el binario.
-* El repositorio actual en GitLab es privado, por lo que la rama `releases` no sirve para descargas anónimas: el plan acordado es migrar el proyecto a **GitHub público** para alojar el feed (`stable.json`) y los binarios en **GitHub Releases**, compilando y firmando con **GitHub Actions + SignPath Foundation** (ver [`UPDATES.md`](UPDATES.md)).
+* El proyecto vive en **GitHub público** (`Bramarcor/Go2Drive`): el feed (`stable.json` + `stable.json.sig`) y los binarios se publican como **GitHub Releases** desde **GitHub Actions**; la firma Authenticode con **SignPath Foundation** se incorpora en el Hito 5. La rama `releases` de GitLab queda solo como archivo histórico de `v0.1.0` (ver [`RELEASING.md`](RELEASING.md) y [`UPDATES.md`](UPDATES.md)).
 * **Invariante:** `updater.HandleHelperMode()` debe ejecutarse antes del mutex de instancia única en `main.go`.
 * El binario `0.1.0` no incluye updater; la primera actualización a `0.2.0` se instala manualmente una sola vez.
 * Integración Hito 3: `internal/update.Manager` centraliza estado persistente (`update-state.json`), skip, notificación única y ticker propio; la UI expone la tarjeta **Actualizaciones** y el tray/toast abren esa tarjeta sin reiniciar. `Queue.Busy()` + confirmación protegen subidas en curso, y una carpeta no escribible cae en descarga manual. Decisiones detalladas en [`UPDATES.md`](UPDATES.md) §11.
@@ -340,16 +341,18 @@ El diseño completo está en [`UPDATES.md`](UPDATES.md). Resumen de las decision
 
 ### 11.1. Versión
 
-* Fuente canónica en Go: `internal/version/version.go` (`0.1.0`).
-* Réplicas que deben mantenerse sincronizadas:
+* Fuente canónica en Go: `internal/version/version.go` (`0.2.0`).
+* Réplicas que deben mantenerse sincronizadas (validadas por `wails3 task version:check`):
   * `build/config.yml`
   * `frontend/package.json` y `frontend/package-lock.json`
   * `build/windows/info.json`
   * `build/windows/wails.exe.manifest`
-  * `build/windows/msix/app_manifest.xml` y `template.xml`
-  * `build/linux/nfpm/fpm.yaml`
-  * `build/darwin/*.plist` y `build/ios/*.plist`
-  * `build/android/app/build.gradle`
+  * `build/windows/msix/app_manifest.xml` y `template.xml` (`X.Y.Z.0`)
+  * `build/windows/nsis/wails_tools.nsh`
+  * `build/linux/nfpm/nfpm.yaml`
+  * `build/darwin/*.plist` y `build/ios/*.plist` (`Info.dev` de iOS usa `X.Y.Z-dev` en `CFBundleShortVersionString`)
+  * `build/android/app/build.gradle` (`versionName`; `versionCode` se incrementa manualmente)
+* Cada versión nueva requiere `release-notes/vX.Y.Z.md` y se publica con tag `vX.Y.Z` según [`RELEASING.md`](RELEASING.md).
 * El módulo Go compilado localmente muestra `(devel)` en `go version -m`; la versión real se registra en `app.log` al arrancar el daemon.
 
 ### 11.2. Comandos
@@ -365,6 +368,10 @@ wails3 task build DEV=true
 wails3 generate bindings
 go vet ./...
 go test ./...
+
+# Verificación de versión y preparación de release
+wails3 task version:check
+wails3 task release:prepare VERSION=0.2.0
 ```
 
 * Salida: `bin\go2drive.exe`.

@@ -2,5 +2,7 @@
 .wails
 .env
 bin
+dist
 frontend/dist
 frontend/node_modules
+build.log

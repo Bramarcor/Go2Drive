@@ -6,7 +6,7 @@ Go2Drive es una aplicación residente para **Windows 10/11** que intercepta docu
 
 Un solo ejecutable portable (`bin\go2drive.exe`, ~26 MB), escrito en **Go + Wails v3**, con datos aislados por usuario en `%LOCALAPPDATA%\Go2Drive\`.
 
-> **Versión 0.1.0** — primer release.
+> **Versión 0.2.0** — actualización automática integrada y pipeline de releases en GitHub Actions.
 >
 > Documentación técnica completa: [`SPEC.md`](SPEC.md). Reglas para colaboradores y agentes: [`AGENTS.md`](AGENTS.md).
 >
@@ -209,6 +209,15 @@ $env:GOARCH      = "amd64"
 go build -ldflags="-H windowsgui" -o bin/go2drive.exe .
 ```
 
+### Release y repositorio
+
+El proceso completo de bump de versión, notas por versión, `wails3 task release:prepare VERSION=X.Y.Z`, tag `vX.Y.Z`, workflow de GitHub Actions y publicación manual del Draft está en [`RELEASING.md`](RELEASING.md).
+
+```powershell
+wails3 task version:check
+wails3 task release:prepare VERSION=0.2.0
+```
+
 ### Instalador y firma (opcional)
 
 ```powershell
@@ -374,13 +383,14 @@ Convenciones principales: Go sin CGO, errores con contexto, escritura atómica d
 | --- | --- |
 | Hitos 1-4: esqueleto, IPC/tray, OAuth2/Drive, Windows/toasts, UI y desinstalación | ✅ Implementado |
 | Release `0.1.0` con build de producción | ✅ Implementado (build local verificado) |
-| Canal de actualizaciones (feed firmado, UI/tray y swap in-place) | ✅ Implementado ([`UPDATES.md`](UPDATES.md)); publicación vía CI pendiente (Hitos 4-5) |
+| Canal de actualizaciones (feed firmado, UI/tray y swap in-place) | ✅ Implementado ([`UPDATES.md`](UPDATES.md)) |
 | GitHub público, licencia MIT y metadatos definitivos | ✅ Implementado |
-| Firma OSS (SignPath) y pipeline de releases en GitHub Actions | 🚧 Planificado ([`UPDATES.md`](UPDATES.md)) |
+| Pipeline de releases en GitHub Actions (`version:check`, `release:prepare`, `release.yml`) | ✅ Implementado (Hito 4); publicación de `v0.2.0`/`v0.2.1` pendiente de ejecutar |
+| Firma OSS con Authenticode (SignPath Foundation) | 🚧 Planificado (Hito 5, [`UPDATES.md`](UPDATES.md)) |
 
 Limitaciones: solo Windows, una cuenta a la vez, cola en memoria, sin vigilancia de carpetas, sin historial en la UI y UI solo en español.
 
-Próximos pasos: persistir la cola, múltiples cuentas, vigilancia de carpetas, historial en la UI, publicación del canal de actualizaciones vía CI y firma de código (Hitos 4-5 de [`UPDATES.md`](UPDATES.md)) e i18n.
+Próximos pasos: publicar `v0.2.0` y validar la auto-actualización `0.2.0 → 0.2.1` con el workflow de GitHub Actions, firma de código (Hito 5 de [`UPDATES.md`](UPDATES.md)), persistir la cola, múltiples cuentas, vigilancia de carpetas, historial en la UI e i18n.
 
 ## Créditos y herramientas
 

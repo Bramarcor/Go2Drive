@@ -24,7 +24,7 @@ go2drive/
 │   ├── tray/                   # System Tray nativo de Wails v3 y menú dinámico
 │   ├── notify/                 # Notificaciones Toast vía servicio oficial de Wails v3 + AUMID
 │   ├── fileicons/              # Iconos .ico por familia (Word/Excel/PowerPoint/genérico)
-│   ├── version/                # Versión canónica de la aplicación (0.1.0)
+│   ├── version/                # Versión canónica de la aplicación (0.2.0)
 │   ├── win32/                  # Mutex, Registro HKCU, SendTo, Papelera (SHFileOperationW), AUMID, portapapeles
 │   └── browser/                # Escáner de perfiles Local State (Chrome/Edge/Brave) y apertura URL
 └── frontend/                   # Vite + TypeScript vanilla (sin framework de UI)
@@ -71,13 +71,15 @@ go2drive/
 * **Escritura atómica de archivos:** Al guardar `config.json` o `token.json`, escribí primero a un archivo `.tmp` en el mismo directorio y luego renombrá (`os.Rename`) para evitar corrupción ante cortes de energía o cierres abruptos.
 
 ### 2.6. Versión y Release
-* La versión canónica vive en `internal/version/version.go` (hoy `0.1.0`) y se registra en `app.log` al arrancar el daemon.
-* Al cambiarla, actualizá también `build/config.yml`, `frontend/package.json`, `frontend/package-lock.json`, `build/windows/info.json`, `build/windows/wails.exe.manifest`, los metadatos MSIX/NSIS y los archivos de plataforma que correspondan.
+* La versión canónica vive en `internal/version/version.go` (hoy `0.2.0`) y se registra en `app.log` al arrancar el daemon.
+* Al cambiarla, actualizá también `build/config.yml`, `frontend/package.json`, `frontend/package-lock.json`, `build/windows/info.json`, `build/windows/wails.exe.manifest`, los metadatos MSIX/NSIS (`build/windows/nsis/wails_tools.nsh`), `build/android/app/build.gradle` (`versionCode` se incrementa manualmente) y los archivos de plataforma que correspondan; después validá con `wails3 task version:check`.
+* Cada release nueva requiere `release-notes/vX.Y.Z.md` y se valida localmente con `wails3 task release:prepare VERSION=X.Y.Z`; el tag `vX.Y.Z` dispara `.github/workflows/release.yml` (ver [`RELEASING.md`](RELEASING.md)).
 * No edites la versión solo en el README: el release debe quedar coherente en todos los metadatos.
 * Para un binario distribuible usá `wails3 task build` con `GO2DRIVE_CLIENT_ID` y `GO2DRIVE_CLIENT_SECRET` en `.env` o en el entorno; no uses un `go build -H windowsgui` a secas.
-* El proceso completo de publicación (`v0.1.0` en la rama `releases` y transición planificada a GitHub Releases) está en [`RELEASING.md`](RELEASING.md).
+* El pipeline de release (`version:check`, `release:prepare`, `cmd/release-tool`, `.github/workflows/release.yml`) firma `stable.json` con Ed25519. El asset público es `go2drive-windows-amd64.exe`; el manifest usa URL absoluta al tag y `publishedAt` = hora UTC del workflow. El workflow deja un Draft Release que el mantenedor publica manualmente; no reutilices versiones publicadas.
+* El proceso completo de publicación (GitHub Releases, `release:prepare`, tag `vX.Y.Z`, Draft manual y firma Authenticode en Hito 5) está en [`RELEASING.md`](RELEASING.md).
 
-### 2.7. Actualizaciones (Hito 3 implementado; pipeline y firma pendientes)
+### 2.7. Actualizaciones (Hitos 2-4 implementados; firma Authenticode pendiente)
 * El mecanismo es el updater nativo de Wails v3 (`app.Updater`, paquete `pkg/updater`). **No** agregues un updater propio, un `.exe` auxiliar ni un instalador silencioso como mecanismo de actualización.
 * **Invariante de arranque:** `updater.HandleHelperMode()` debe ejecutarse en `main.go` **antes** de `cli.HandleEarlyExit` y del mutex de instancia única. El helper se re-ejecuta mientras el daemon padre sigue vivo; si llega al mutex, sale como instancia duplicada y el swap nunca ocurre.
 * La app se actualiza reemplazando el `.exe` en su ruta actual. No cambies la ruta de instalación ni agregues pasos de registro: las asociaciones HKCU apuntan a `os.Executable()`.

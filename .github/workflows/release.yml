@@ -1,0 +1,165 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: |
+            frontend/package-lock.json
+            build/icon-work/package-lock.json
+
+      - name: Install Wails CLI
+        shell: bash
+        run: |
+          set -euo pipefail
+          go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          echo "C:\\Program Files\\Git\\usr\\bin" >> "$GITHUB_PATH"
+
+      - name: Install frontend and icon dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci --prefix frontend
+          npm ci --prefix build/icon-work
+
+      - name: Validate version, tag and release notes
+        shell: bash
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          version="${TAG#v}"
+          go run ./cmd/release-tool version-check --tag "$TAG"
+          if [[ ! -s "release-notes/v${version}.md" ]]; then
+            echo "::error::Falta release-notes/v${version}.md o está vacío."
+            exit 1
+          fi
+          echo "RELEASE_VERSION=${version}" >> "$GITHUB_ENV"
+
+      - name: Vet and test
+        shell: bash
+        run: |
+          set -euo pipefail
+          go vet ./...
+          go test ./...
+
+      - name: Verify generated bindings are committed
+        shell: bash
+        run: |
+          set -euo pipefail
+          wails3 generate bindings -clean=true -ts -i
+          if [[ -n "$(git status --porcelain -- frontend/bindings)" ]]; then
+            git --no-pager diff -- frontend/bindings
+            echo "::error::frontend/bindings cambió; regenerá y commiteá los bindings."
+            exit 1
+          fi
+
+      - name: Updater E2E
+        shell: bash
+        run: |
+          set -euo pipefail
+          go test -tags=e2e ./internal/update -run TestE2ELocalUpdaterSwap -v -count=1
+
+      - name: Build release binary
+        shell: bash
+        env:
+          GO2DRIVE_CLIENT_ID: ${{ secrets.GO2DRIVE_CLIENT_ID }}
+          GO2DRIVE_CLIENT_SECRET: ${{ secrets.GO2DRIVE_CLIENT_SECRET }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${GO2DRIVE_CLIENT_ID:-}" || -z "${GO2DRIVE_CLIENT_SECRET:-}" ]]; then
+            echo "::error::Faltan los secretos GO2DRIVE_CLIENT_ID / GO2DRIVE_CLIENT_SECRET."
+            exit 1
+          fi
+          wails3 task build 2>&1 | tee build.log
+          grep -Fq "Credenciales OAuth embebidas en el binario." build.log || {
+            echo "::error::El build no confirmó credenciales OAuth embebidas."
+            exit 1
+          }
+
+      - name: Generate signed update manifest
+        shell: bash
+        env:
+          UPDATER_ED25519_KEY: ${{ secrets.UPDATER_ED25519_KEY }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${UPDATER_ED25519_KEY:-}" ]]; then
+            echo "::error::Falta el secreto UPDATER_ED25519_KEY."
+            exit 1
+          fi
+          # Hito 5: la firma Authenticode con SignPath debe insertarse en este punto,
+          # antes de calcular SHA256SUMS.txt, stable.json y stable.json.sig.
+          mkdir -p dist/release
+          cp bin/go2drive.exe dist/release/go2drive-windows-amd64.exe
+          go run ./cmd/release-tool manifest \
+            --version "$RELEASE_VERSION" \
+            --repo "${{ github.repository }}" \
+            --exe dist/release/go2drive-windows-amd64.exe \
+            --notes-file "release-notes/v${RELEASE_VERSION}.md" \
+            --out-dir dist/release
+
+      - name: Create Draft Release and upload assets
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          version="${TAG#v}"
+          notes="release-notes/v${version}.md"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            is_draft="$(gh release view "$TAG" --json isDraft --jq '.isDraft')"
+            if [[ "$is_draft" != "true" ]]; then
+              echo "::error::El release $TAG ya está publicado; no se reutilizan versiones."
+              exit 1
+            fi
+          else
+            gh release create "$TAG" --verify-tag --draft --title "Go2Drive $version" --notes-file "$notes"
+          fi
+          assets=(
+            "dist/release/go2drive-windows-amd64.exe"
+            "dist/release/SHA256SUMS.txt"
+            "dist/release/stable.json"
+            "dist/release/stable.json.sig"
+          )
+          for asset in "${assets[@]}"; do
+            gh release upload "$TAG" "$asset" --clobber
+          done
+          {
+            echo "## Release $TAG en borrador"
+            echo ""
+            echo "Verificá el artefacto, los hashes y el manifest antes de publicar manualmente el Draft en GitHub Releases."
+            echo ""
+            echo "- \`go2drive-windows-amd64.exe\`"
+            echo "- \`SHA256SUMS.txt\`"
+            echo "- \`stable.json\` + \`stable.json.sig\`"
+          } >> "$GITHUB_STEP_SUMMARY"

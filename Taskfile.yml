@@ -74,6 +74,24 @@ tasks:
     cmds:
       - task: common:run:docker
 
+  version:check:
+    summary: Verifica que todos los metadatos de build coincidan con internal/version/version.go
+    desc: |
+      Uso: wails3 task version:check [VERSION=0.2.0]
+      Si se indica VERSION, además exige que la versión canónica coincida con ella.
+    cmds:
+      - go run ./cmd/release-tool version-check{{if .VERSION}} --version "{{.VERSION}}"{{end}}
+
+  release:prepare:
+    summary: Valida el repositorio y el build para publicar una versión sin crear commits ni tags
+    desc: |
+      Uso: wails3 task release:prepare VERSION=0.2.0
+      Requiere worktree limpio en main, tag vX.Y.Z inexistente, credenciales OAuth
+      (en el entorno o .env) y release-notes/vX.Y.Z.md. Ejecuta version:check,
+      vet, test, govulncheck, bindings, build de producción, smoke tests y E2E local.
+    cmds:
+      - go run ./cmd/release-tool prepare{{if .VERSION}} --version "{{.VERSION}}"{{end}}
+
   release:e2e:
     summary: Runs the local updater E2E test (real helper swap against a local HTTP feed)
     cmds:

@@ -1,7 +1,7 @@
 # UPDATES.md — Sistema de actualizaciones de Go2Drive
 
-> **Estado:** núcleo del updater (Hito 2) e integración Wails/UI/tray/E2E local (Hito 3) implementados; pipeline CI y firma pendientes (Hitos 4-5). Este documento es la fuente de verdad para las próximas sesiones de trabajo.
-> **Rama:** `Update-functionality` · **Base:** `0.1.0` · **Actualizado:** 2026-12-14
+> **Estado:** núcleo del updater (Hito 2), integración Wails/UI/tray/E2E local (Hito 3) y pipeline CI/artefactos firmados (Hito 4) implementados; publicación de `v0.2.0`/`v0.2.1` pendiente de ejecutar desde GitHub Actions y firma Authenticode pendiente (Hito 5). Este documento es la fuente de verdad para las próximas sesiones de trabajo.
+> **Rama:** `Update-functionality` · **Base:** `0.2.0` · **Actualizado:** 2026-12-15
 > **Alcance:** cómo una instalación existente detecta, descarga, verifica e instala un release nuevo sin reinstalar, sin UAC y sin tocar el registro.
 > **Estrategia acordada:** migrar el repositorio a **GitHub público**, usar **GitHub Releases** como canal de distribución/feed del updater y postular a **SignPath Foundation** (gratuito para proyectos Open Source) para firmar cada `.exe` automáticamente desde **GitHub Actions** (`windows-latest`).
 
@@ -115,7 +115,7 @@ La confianza no depende del hosting: depende de la firma del manifest (Ed25519) 
     {
       "platform": "windows",
       "arch": "amd64",
-      "url": "go2drive-windows-amd64.exe",
+      "url": "https://github.com/Bramarcor/Go2Drive/releases/download/v0.2.0/go2drive-windows-amd64.exe",
       "filename": "go2drive.exe",
       "size": 27123456,
       "digestAlgo": "sha256",
@@ -129,7 +129,7 @@ La confianza no depende del hosting: depende de la firma del manifest (Ed25519) 
 
 Notas del provider `providers/endpoint` de Wails:
 
-- `url` puede ser relativa y se resuelve contra la URL del manifest.
+- `url` puede ser relativa en el protocolo, pero el pipeline de Hito 4 genera **URL absoluta al tag** para evitar que los redirects de GitHub Releases hacia el CDN rompan la resolución relativa. `internal/update/feed.go` autentica la URL completa mediante la firma Ed25519 del manifest.
 - `platform` acepta `windows` (y alias `win`, `win32`, `win64`); `arch` acepta `amd64` (y `x86_64`, `x64`).
 - `digest` y `signature` son base64 (padded o raw).
 - Si se configura `Config.PublicKey`, la firma es **obligatoria** (fail-closed).
@@ -296,28 +296,30 @@ Antes de publicar en GitHub o solicitar el alta en **SignPath Foundation**:
 3. **Metadatos definitivos del binario:** reemplazar `My Company` / `My Product` en `build/config.yml` y `build/windows/info.json` por los valores reales de **Go2Drive**.
 4. **Secretos en GitHub Actions:** configurar `GO2DRIVE_CLIENT_ID`, `GO2DRIVE_CLIENT_SECRET`, la clave privada Ed25519 del feed (`UPDATER_ED25519_KEY`) y, tras la aprobación de SignPath, `SIGNPATH_API_TOKEN` / `SIGNPATH_ORGANIZATION_ID`.
 
-### 8.2 Validación local / Agente — `task release:prepare VERSION=0.2.0`
+### 8.2 Validación local / Agente — `wails3 task release:prepare VERSION=0.2.0`
 
 1. Exigir worktree limpio, rama `main`, tag inexistente.
-2. `task version:check`: verificar coincidencia en
+2. `version:check` (`go run ./cmd/release-tool version-check --version 0.2.0`): verificar coincidencia estricta en
    `internal/version/version.go`, `build/config.yml`, `frontend/package.json`,
    `frontend/package-lock.json`, `build/windows/info.json`,
-   `build/windows/wails.exe.manifest`, MSIX/NSIS y `README.md`/`SPEC.md`/`AGENTS.md` si mencionan versión.
-3. `go vet ./...`, `go test ./...`, `govulncheck`.
-4. `wails3 generate bindings` + `git diff --exit-code frontend/bindings`.
-5. `wails3 task build` con `GO2DRIVE_CLIENT_ID`/`GO2DRIVE_CLIENT_SECRET` (verificar el mensaje de credenciales embebidas).
-6. Smoke tests: `bin\go2drive.exe --version` y `--self-test`.
-7. Test E2E local del updater: servir `stable.json` con un servidor local, compilar dos versiones de prueba (cambiando `version.Version` de `const` a `var` para inyectar con `-ldflags -X`) y probar check → descarga → swap → relanzamiento, firma inválida, digest corrupto y directorio no escribible.
-8. Imprimir checklist. **No publicar desde local cuando SignPath esté activo.**
+   `build/windows/wails.exe.manifest`, MSIX (`X.Y.Z.0`), NSIS (`build/windows/nsis/wails_tools.nsh`),
+   Linux, macOS, iOS y Android (`versionName`; `versionCode` se incrementa manualmente). Las menciones históricas en docs no se exigen.
+3. Exigir `release-notes/vX.Y.Z.md` no vacío.
+4. `go vet ./...`, `go test ./...`, `govulncheck` (`go run golang.org/x/vuln/cmd/govulncheck@latest ./...`).
+5. `wails3 generate bindings -clean=true -ts -i` + verificar que `frontend/bindings` no cambió.
+6. `wails3 task build` con `GO2DRIVE_CLIENT_ID`/`GO2DRIVE_CLIENT_SECRET` (verificar el mensaje de credenciales embebidas).
+7. Smoke tests: `bin\go2drive.exe --version` y `--self-test`.
+8. Test E2E local del updater (`release:e2e`): swap/relanzamiento real por helper, firma inválida y digest corrupto.
+9. Verificar que la validación no dejó cambios versionados e imprimir checklist. **No crea commits/tags ni publica.**
 
 ### 8.3 Pipeline CI oficial (`.github/workflows/release.yml`) al crear tag `vX.Y.Z`
 
-1. Ejecutar en `windows-latest`: `task version:check`, `go vet ./...`, `go test ./...` y verificación de `frontend/bindings`.
-2. Compilar `go2drive.exe` con `wails3 task build` usando los secretos `GO2DRIVE_CLIENT_ID` y `GO2DRIVE_CLIENT_SECRET`.
-3. Subir `go2drive.exe` como artefacto de workflow y enviarlo a **SignPath Foundation** (`signpath/github-action-submit-signing-request`) para firma **Authenticode** + timestamp RFC 3161 *(mientras SignPath esté en trámite de aprobación, este paso es condicional/omitido y el binario se marca como sin firmar en las notas).*
-4. Sobre el `.exe` **ya firmado**, calcular `SHA256SUMS.txt` y generar `stable.json`.
-5. Firmar `stable.json` con la clave privada Ed25519 (`UPDATER_ED25519_KEY`) → `stable.json.sig`.
-6. Crear el Release en **GitHub Releases** en estado **Draft**, subir `.exe` → `SHA256SUMS.txt` → `stable.json` → `stable.json.sig`, y publicar al final (después de probar la versión nueva si corresponde).
+1. Ejecutar en `windows-latest`: validar tag/versión con `release-tool version-check --tag`, exigir `release-notes/vX.Y.Z.md`, `go vet ./...`, `go test ./...`, verificación de `frontend/bindings` y E2E del updater.
+2. Compilar `go2drive.exe` con `wails3 task build` usando los secretos `GO2DRIVE_CLIENT_ID` y `GO2DRIVE_CLIENT_SECRET` (fallar si faltan).
+3. Copiar el binario a `dist/release/go2drive-windows-amd64.exe`. *(Hito 5: insertar aquí la firma **Authenticode** + timestamp RFC 3161 con **SignPath Foundation** antes de hashear; en Hito 4 se omite y las notas aclaran que el binario no está firmado.)*
+4. Con `cmd/release-tool manifest` y `UPDATER_ED25519_KEY`, sobre el `.exe` definitivo, generar `SHA256SUMS.txt`, `stable.json` (URL absoluta al tag, `publishedAt` = hora UTC del workflow) y `stable.json.sig`. La herramienta valida que la clave privada derive a la pública de `internal/update/pubkey.go`.
+5. Crear el Release en **GitHub Releases** en estado **Draft** (o reutilizar un Draft existente; falla si ya está publicado), subir `.exe` → `SHA256SUMS.txt` → `stable.json` → `stable.json.sig`.
+6. El mantenedor verifica el Draft y lo publica manualmente; recién entonces `releases/latest/download/stable.json` queda público. El workflow no publica.
 
 *(La rama huérfana `releases` de GitLab queda únicamente como archivo histórico de `v0.1.0` y se deprecia al completar la migración a GitHub Releases).*
 
@@ -345,6 +347,8 @@ Antes de publicar en GitHub o solicitar el alta en **SignPath Foundation**:
 | `LICENSE` (nuevo) | Licencia OSI (MIT / Apache-2.0) requerida para repo público y SignPath Foundation. |
 | `build/config.yml` y `build/windows/info.json` | Metadatos definitivos de Go2Drive (reemplazar `My Company` / `My Product`). |
 | `.github/workflows/release.yml` (nuevo) | Build en `windows-latest`, firma Authenticode (SignPath), firma Ed25519 y subida a GitHub Releases. |
+| `cmd/release-tool/` + `internal/release/` (nuevo) | `version-check`, generación/firma de `stable.json`/`.sig`/`SHA256SUMS.txt` y orquestación de `release:prepare`. |
+| `release-notes/v0.2.0.md` (nuevo) | Notas por versión usadas como body del Release y `notes` del manifest. |
 | `RELEASING.md` | Transición de rama `releases` de GitLab a GitHub Releases + SignPath. |
 | `SPEC.md` | Módulo de actualizaciones y fin de la limitación “canal de actualización”. |
 
@@ -381,6 +385,19 @@ El roadmap se divide en **5 hitos incrementales**, cada uno con alcance acotado 
 10. **Tray y toast (RESUELTO):** el ítem dinámico del tray y el clic en el toast abren la configuración en la tarjeta **Actualizaciones** (vía `FocusUpdates`/`ConsumeUpdateFocus` y evento `update:open`); nunca reinician directamente.
 11. **Carpeta no escribible (RESUELTO):** `canSelfUpdate=false` oculta los botones de auto-update y muestra “Descargar manualmente”, que abre `https://github.com/Bramarcor/Go2Drive/releases/latest`.
 12. **E2E local (RESUELTO):** `version.Version`, `DefaultFeedURL` y `publicKeyBase64` son variables sobreescribibles con `-ldflags -X` solo para builds de prueba; `task release:e2e` compila dos versiones contra un `httptest` local y valida swap/relanzamiento real por helper, firma inválida y digest corrupto. En terminales con Job de Windows sin `CREATE_BREAKAWAY_FROM_JOB`, el test invoca el modo helper directamente tras la descarga verificada (el swap y relanzamiento siguen siendo los reales).
+
+### Decisiones de implementación del Hito 4 (RESUELTAS)
+
+13. **Nombre del asset (RESUELTO):** `go2drive-windows-amd64.exe`; `stable.json` conserva `filename: go2drive.exe` como nombre interno que usa el updater.
+14. **URL del artefacto (RESUELTO):** URL absoluta al tag (`https://github.com/Bramarcor/Go2Drive/releases/download/vX.Y.Z/go2drive-windows-amd64.exe`) para no depender de la resolución relativa tras los redirects de GitHub Releases.
+15. **Generador del manifest (RESUELTO):** helper Go versionado `cmd/release-tool` + lógica testeable en `internal/release`; lee `UPDATER_ED25519_KEY` (base64 de semilla de 32 bytes), valida contra `internal/update.PublicKey` y firma los bytes exactos de `stable.json`.
+16. **Notas de release (RESUELTO):** archivo por versión `release-notes/vX.Y.Z.md`; alimenta el body del Release y `notes` del manifest.
+17. **Publicación del Release (RESUELTO):** el workflow crea/reutiliza un Draft y sube todos los assets en orden; el mantenedor publica manualmente tras verificar. Si el Release ya está publicado, el workflow falla.
+18. **Workflow (RESUELTO):** solo `push` de tags `v*.*.*`; valida tag/versión, exige secretos OAuth y Ed25519, instala dependencias de `build/icon-work`, verifica bindings y ejecuta el E2E del updater también en CI.
+19. **`version:check` (RESUELTO):** estricto para metadatos de build (incluidos NSIS y MSIX `X.Y.Z.0`) y laxo para menciones históricas de docs y el placeholder de `frontend/index.html`; `versionCode` de Android se incrementa manualmente.
+20. **`release:prepare` (RESUELTO):** solo valida e imprime checklist; no crea commits, tags ni pushea. Usa `go run golang.org/x/vuln/cmd/govulncheck@latest ./...`, exige worktree limpio en `main`, tag inexistente, credenciales OAuth y notas de release.
+21. **`v0.2.1` (RESUELTO):** queda publicada como `latest` (el canal es fijo `stable`); no se borra ni reutiliza.
+22. **`publishedAt` (RESUELTO):** hora UTC del momento de generación del manifest en el workflow.
 
 ---
 
@@ -426,8 +443,9 @@ El roadmap se divide en **5 hitos incrementales**, cada uno con alcance acotado 
 - [x] **Validación:** `wails3 generate bindings -clean=true -ts -i`, `npm run build`, `go vet ./...`, `go test ./...`, `CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -ldflags="-H windowsgui" -o bin/go2drive.exe .` y `wails3 task release:e2e` (happy path con swap/relanzamiento por helper, firma inválida y digest corrupto; cola ocupada y carpeta no escribible cubiertos por tests unitarios de `Manager`/`DirWritable`).
 
 ### Hito 4 — Pipeline CI en GitHub Actions y lanzamiento `v0.2.0`
-- [ ] Agregar tareas `version:check` y `release:prepare` en `Taskfile.yml`.
-- [ ] Crear `.github/workflows/release.yml` en `windows-latest` (build, `SHA256SUMS.txt`, `stable.json`, `stable.json.sig` y Draft Release en GitHub).
+- [x] Agregar tareas `version:check` y `release:prepare` en `Taskfile.yml` (con `cmd/release-tool` e `internal/release`).
+- [x] Crear `.github/workflows/release.yml` en `windows-latest` (build, `SHA256SUMS.txt`, `stable.json`, `stable.json.sig` y Draft Release en GitHub).
+- [x] Preparar `release-notes/v0.2.0.md` y bump de versión a `0.2.0` en todos los metadatos.
 - [ ] **Validación:** publicar `v0.2.0` (actualización manual única desde `0.1.0`) y verificar un ciclo real `0.2.0 → 0.2.1` desde GitHub Releases (`releases/latest/download/stable.json`).
 
 ### Hito 5 — Firma gratuita OSS con SignPath Foundation
