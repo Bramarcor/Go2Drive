@@ -54,13 +54,13 @@ func runPrepare(args []string) error {
 func (p *prepareRunner) run() error {
 	tag := "v" + p.version
 
-	step("1/14 Verificando worktree limpio y rama main")
-	status, err := runCaptureIn(p.root, "git", "status", "--porcelain")
+	step("1/15 Verificando worktree limpio y rama main")
+	changes, err := worktreeChanges(p.root)
 	if err != nil {
 		return err
 	}
-	if strings.TrimSpace(status) != "" {
-		return fmt.Errorf("el worktree no está limpio; commiteá o guardá los cambios antes de release:prepare:\n%s", strings.TrimRight(status, "\n"))
+	if strings.TrimSpace(changes) != "" {
+		return fmt.Errorf("el worktree no está limpio; commiteá o guardá los cambios antes de release:prepare:\n%s", strings.TrimRight(changes, "\n"))
 	}
 	branch, err := runCaptureIn(p.root, "git", "rev-parse", "--abbrev-ref", "HEAD")
 	if err != nil {
@@ -70,7 +70,7 @@ func (p *prepareRunner) run() error {
 		return fmt.Errorf("release:prepare debe ejecutarse en la rama main (rama actual: %s)", strings.TrimSpace(branch))
 	}
 
-	step("2/14 Verificando que el tag %s no exista", tag)
+	step("2/15 Verificando que el tag %s no exista", tag)
 	existingTag, err := runCaptureIn(p.root, "git", "tag", "--list", tag)
 	if err != nil {
 		return err
@@ -79,7 +79,7 @@ func (p *prepareRunner) run() error {
 		return fmt.Errorf("el tag %s ya existe; no se reutilizan versiones publicadas", tag)
 	}
 
-	step("3/14 Verificando versión %s en todos los metadatos", p.version)
+	step("3/15 Verificando versión %s en todos los metadatos", p.version)
 	canonical, issues, err := release.CheckVersion(p.root, p.version)
 	if err != nil {
 		return err
@@ -93,7 +93,7 @@ func (p *prepareRunner) run() error {
 	fmt.Printf("  OK: %s (%d archivos)\n", canonical, release.CheckedFileCount)
 
 	notesPath := filepath.Join(p.root, "release-notes", tag+".md")
-	step("4/14 Verificando notas de release (%s)", filepath.ToSlash(filepath.Join("release-notes", tag+".md")))
+	step("4/15 Verificando notas de release (%s)", filepath.ToSlash(filepath.Join("release-notes", tag+".md")))
 	notes, err := os.ReadFile(notesPath)
 	if err != nil {
 		return fmt.Errorf("leé o creá %s con las notas de la versión: %w", notesPath, err)
@@ -126,16 +126,15 @@ func (p *prepareRunner) run() error {
 	if _, err := p.stream("wails3", "generate", "bindings", "-clean=true", "-ts", "-i"); err != nil {
 		return err
 	}
-	bindingsStatus, err := runCaptureIn(p.root, "git", "status", "--porcelain", "--", "frontend/bindings")
+	changed, bindingDiff, err := bindingsChanged(p.root)
 	if err != nil {
 		return err
 	}
-	if strings.TrimSpace(bindingsStatus) != "" {
-		diff, _ := runCaptureIn(p.root, "git", "diff", "--", "frontend/bindings")
-		if diff != "" {
-			fmt.Print(diff)
+	if changed {
+		if bindingDiff != "" {
+			fmt.Print(bindingDiff)
 		}
-		return fmt.Errorf("frontend/bindings cambió al regenerar; commiteá los bindings actualizados y reintentá:\n%s", strings.TrimRight(bindingsStatus, "\n"))
+		return fmt.Errorf("frontend/bindings cambió al regenerar; commiteá los bindings actualizados y reintentá:\n%s", strings.TrimRight(bindingDiff, "\n"))
 	}
 
 	step("10/15 Verificando credenciales OAuth")
@@ -181,12 +180,12 @@ func (p *prepareRunner) run() error {
 	}
 
 	step("14/15 Verificando que la validación no haya dejado cambios")
-	finalStatus, err := runCaptureIn(p.root, "git", "status", "--porcelain")
+	finalChanges, err := worktreeChanges(p.root)
 	if err != nil {
 		return err
 	}
-	if strings.TrimSpace(finalStatus) != "" {
-		return fmt.Errorf("la validación modificó archivos versionados; revisalos y commitealos antes de continuar:\n%s", strings.TrimRight(finalStatus, "\n"))
+	if strings.TrimSpace(finalChanges) != "" {
+		return fmt.Errorf("la validación modificó archivos versionados; revisalos y commitealos antes de continuar:\n%s", strings.TrimRight(finalChanges, "\n"))
 	}
 
 	step("15/15 Checklist de publicación")
@@ -235,6 +234,54 @@ func runCaptureIn(dir, name string, args ...string) (string, error) {
 		return outBuf.String(), commandError(name, args, err, errBuf.String())
 	}
 	return outBuf.String(), nil
+}
+
+func gitDiffQuiet(root string, args ...string) (bool, error) {
+	cmd := exec.Command("git", append([]string{"diff", "--quiet"}, args...)...)
+	cmd.Dir = root
+	err := cmd.Run()
+	if err == nil {
+		return false, nil
+	}
+	if ee, ok := err.(*exec.ExitError); ok && ee.ExitCode() == 1 {
+		return true, nil
+	}
+	return false, fmt.Errorf("git diff --quiet: %w", err)
+}
+
+func worktreeChanges(root string) (string, error) {
+	changed, err := gitDiffQuiet(root, "HEAD", "--")
+	if err != nil {
+		return "", err
+	}
+	if changed {
+		out, _ := runCaptureIn(root, "git", "diff", "--name-status", "HEAD", "--")
+		return out, nil
+	}
+	untracked, err := runCaptureIn(root, "git", "ls-files", "--others", "--exclude-standard")
+	if err != nil {
+		return "", err
+	}
+	return untracked, nil
+}
+
+func bindingsChanged(root string) (bool, string, error) {
+	changed, err := gitDiffQuiet(root, "--", "frontend/bindings")
+	if err != nil {
+		return false, "", err
+	}
+	if changed {
+		diff, _ := runCaptureIn(root, "git", "diff", "--", "frontend/bindings")
+		return true, diff, nil
+	}
+	untracked, err := runCaptureIn(root, "git", "ls-files", "--others", "--exclude-standard", "--", "frontend/bindings")
+	if err != nil {
+		return false, "", err
+	}
+	if strings.TrimSpace(untracked) != "" {
+		return true, untracked, nil
+	}
+	return false, "", nil
 }
 
 func commandError(name string, args []string, err error, stderr string) error {

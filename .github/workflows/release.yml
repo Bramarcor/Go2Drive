@@ -83,8 +83,9 @@ jobs:
         run: |
           set -euo pipefail
           wails3 generate bindings -clean=true -ts -i
-          if [[ -n "$(git status --porcelain -- frontend/bindings)" ]]; then
+          if ! git diff --quiet -- frontend/bindings || [[ -n "$(git ls-files --others --exclude-standard -- frontend/bindings)" ]]; then
             git --no-pager diff -- frontend/bindings
+            git ls-files --others --exclude-standard -- frontend/bindings
             echo "::error::frontend/bindings cambió; regenerá y commiteá los bindings."
             exit 1
           fi
