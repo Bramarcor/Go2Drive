@@ -138,11 +138,12 @@ Get-FileHash .\go2drive-windows-amd64.exe -Algorithm SHA256
 Get-Content .\SHA256SUMS.txt
 ```
 
-Validaciones del hito:
+Validaciones del hito (completadas para `v0.2.0` y `v0.2.1`):
 
 - **`v0.2.0`:** instalar manualmente desde `v0.1.0` una sola vez; verificar que `--version` devuelve `0.2.0` y que la tarjeta **Actualizaciones** consulta el feed.
 - **`v0.2.1`:** repetir el bump (metadatos + `release-notes/v0.2.1.md`), `release:prepare`, tag y publicación. Desde `0.2.0`, usar **Buscar actualizaciones → Descargar → Reiniciar y actualizar** y confirmar el swap real a `0.2.1`.
 - `v0.2.1` queda publicada como `latest`; no se borra después de la prueba.
+- Evidencia registrada en [`UPDATES.md`](UPDATES.md) §13 (hashes, descarga anónima `200 OK`, firma Ed25519 y swap/relanzamiento real `0.2.0 → 0.2.1`).
 
 ## 6. Firma Authenticode (Hito 5)
 

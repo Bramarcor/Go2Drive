@@ -1,7 +1,7 @@
 # UPDATES.md — Sistema de actualizaciones de Go2Drive
 
-> **Estado:** núcleo del updater (Hito 2), integración Wails/UI/tray/E2E local (Hito 3) y pipeline CI/artefactos firmados (Hito 4) implementados; publicación de `v0.2.0`/`v0.2.1` pendiente de ejecutar desde GitHub Actions y firma Authenticode pendiente (Hito 5). Este documento es la fuente de verdad para las próximas sesiones de trabajo.
-> **Rama:** `Update-functionality` · **Base:** `0.2.0` · **Actualizado:** 2026-12-15
+> **Estado:** núcleo del updater (Hito 2), integración Wails/UI/tray/E2E local (Hito 3) y pipeline CI/artefactos firmados + releases `v0.2.0`/`v0.2.1` publicados y validados (Hito 4) implementados; firma Authenticode pendiente (Hito 5). Este documento es la fuente de verdad para las próximas sesiones de trabajo.
+> **Rama:** `main` · **Base:** `0.2.1` · **Actualizado:** 2026-12-15
 > **Alcance:** cómo una instalación existente detecta, descarga, verifica e instala un release nuevo sin reinstalar, sin UAC y sin tocar el registro.
 > **Estrategia acordada:** migrar el repositorio a **GitHub público**, usar **GitHub Releases** como canal de distribución/feed del updater y postular a **SignPath Foundation** (gratuito para proyectos Open Source) para firmar cada `.exe` automáticamente desde **GitHub Actions** (`windows-latest`).
 
@@ -446,7 +446,11 @@ El roadmap se divide en **5 hitos incrementales**, cada uno con alcance acotado 
 - [x] Agregar tareas `version:check` y `release:prepare` en `Taskfile.yml` (con `cmd/release-tool` e `internal/release`).
 - [x] Crear `.github/workflows/release.yml` en `windows-latest` (build, `SHA256SUMS.txt`, `stable.json`, `stable.json.sig` y Draft Release en GitHub).
 - [x] Preparar `release-notes/v0.2.0.md` y bump de versión a `0.2.0` en todos los metadatos.
-- [ ] **Validación:** publicar `v0.2.0` (actualización manual única desde `0.1.0`) y verificar un ciclo real `0.2.0 → 0.2.1` desde GitHub Releases (`releases/latest/download/stable.json`).
+- [x] **Validación:** publicar `v0.2.0` (actualización manual única desde `0.1.0`) y verificar un ciclo real `0.2.0 → 0.2.1` desde GitHub Releases (`releases/latest/download/stable.json`).
+  - `v0.2.0`: `go2drive-windows-amd64.exe` SHA-256 `40ab5b34fdd50f79b605c5fcf5571928f9bbbae81939745900fee32bf220d124`; instalado manualmente en la ruta del binario `0.1.0`.
+  - `v0.2.1`: `go2drive-windows-amd64.exe` SHA-256 `88cc39fdbeeb2d34c7f24908a08c4127694383b086d9053234abe58d44d1a696`.
+  - Descarga anónima verificada (`200 OK`) de `releases/latest/download/stable.json`, `stable.json.sig`, `SHA256SUMS.txt` y el `.exe`; firma Ed25519 y digest SHA-256 validados contra `internal/update/pubkey.go` y el binario descargado.
+  - Auto-actualización real verificada: el binario `0.2.0` detectó `v0.2.1` desde GitHub Releases, la UI descargó/verificó el manifest y el binario, y **Reiniciar y actualizar** ejecutó el helper, reemplazó `go2drive.exe` por `0.2.1` (SHA-256 coincidente) y relanzó el daemon (`app.log`: `version=0.2.1`).
 
 ### Hito 5 — Firma gratuita OSS con SignPath Foundation
 - [ ] Postular el repositorio público de GitHub en [signpath.org](https://signpath.org/open-source).

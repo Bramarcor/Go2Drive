@@ -385,12 +385,12 @@ Convenciones principales: Go sin CGO, errores con contexto, escritura atómica d
 | Release `0.1.0` con build de producción | ✅ Implementado (build local verificado) |
 | Canal de actualizaciones (feed firmado, UI/tray y swap in-place) | ✅ Implementado ([`UPDATES.md`](UPDATES.md)) |
 | GitHub público, licencia MIT y metadatos definitivos | ✅ Implementado |
-| Pipeline de releases en GitHub Actions (`version:check`, `release:prepare`, `release.yml`) | ✅ Implementado (Hito 4); publicación de `v0.2.0`/`v0.2.1` pendiente de ejecutar |
+| Pipeline de releases en GitHub Actions (`version:check`, `release:prepare`, `release.yml`) | ✅ Implementado y validado (Hito 4): `v0.2.0` y `v0.2.1` publicados; auto-actualización `0.2.0 → 0.2.1` verificada |
 | Firma OSS con Authenticode (SignPath Foundation) | 🚧 Planificado (Hito 5, [`UPDATES.md`](UPDATES.md)) |
 
 Limitaciones: solo Windows, una cuenta a la vez, cola en memoria, sin vigilancia de carpetas, sin historial en la UI y UI solo en español.
 
-Próximos pasos: publicar `v0.2.0` y validar la auto-actualización `0.2.0 → 0.2.1` con el workflow de GitHub Actions, firma de código (Hito 5 de [`UPDATES.md`](UPDATES.md)), persistir la cola, múltiples cuentas, vigilancia de carpetas, historial en la UI e i18n.
+Próximos pasos: firma de código con SignPath Foundation (Hito 5 de [`UPDATES.md`](UPDATES.md)), persistir la cola, múltiples cuentas, vigilancia de carpetas, historial en la UI e i18n.
 
 ## Créditos y herramientas
 

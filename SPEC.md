@@ -300,7 +300,7 @@ La ventana se crea de forma diferida y los cambios se guardan solos ~300 ms desp
 | **3. Integración Windows (`HKCU`, SendTo, menú contextual, ProgIDs, AUMID, "Aplicaciones predeterminadas") y notificaciones toast** | ✅ Implementado |
 | **4. Frontend de 4 pestañas, bindings, autosave, desinstalación por UI/CLI y build de release** | ✅ Implementado |
 | **5. Sistema de actualizaciones (feed firmado, descarga, UI/tray y swap in-place)** | ✅ Implementado (Hitos 2-3; ver [`UPDATES.md`](UPDATES.md)) |
-| **Pipeline de release en GitHub Actions (`version:check`, `release:prepare`, `release.yml`)** | ✅ Implementado (Hito 4); falta ejecutar la publicación real de `v0.2.0` y la prueba `v0.2.1` |
+| **Pipeline de release en GitHub Actions (`version:check`, `release:prepare`, `release.yml`)** | ✅ Implementado y validado (Hito 4): `v0.2.0` y `v0.2.1` publicados y auto-actualización `0.2.0 → 0.2.1` verificada |
 | **Empaquetado NSIS/MSIX, firma de código y metadatos de producto definitivos** | 🚧 Pendiente de firma Authenticode con SignPath (Hito 5) |
 
 ### 10.1. Limitaciones conocidas
@@ -319,7 +319,6 @@ La ventana se crea de forma diferida y los cambios se guardan solos ~300 ms desp
 * Soportar múltiples cuentas de Google.
 * Vigilancia opcional de carpetas.
 * Historial visible en la UI.
-* Publicar `v0.2.0` y ejecutar el ciclo real `0.2.0 → 0.2.1` con el workflow de GitHub Actions ya implementado.
 * Firma de código con SignPath Foundation (Hito 5 de [`UPDATES.md`](UPDATES.md)) e instalador definitivo.
 * Internacionalización de la interfaz.
 
