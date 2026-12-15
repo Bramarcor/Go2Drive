@@ -1,13 +1,13 @@
 [Desktop Entry]
 Version=1.0
-Name=My Product
-Comment=A go2drive application
+Name=Go2Drive
+Comment=Subida rápida de archivos a Google Drive desde el explorador de Windows
 # The Exec line includes %u to pass the URL to the application
-Exec=/usr/local/bin/go2drive.exe %u
+Exec=/usr/local/bin/go2drive %u
 Terminal=false
 Type=Application
-Icon=go2drive.exe
+Icon=go2drive
 Categories=Utility;
-StartupWMClass=go2drive.exe
+StartupWMClass=go2drive
 
  

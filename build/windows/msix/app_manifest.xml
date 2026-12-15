@@ -8,15 +8,15 @@
   IgnorableNamespaces="uap3">
   
   <Identity 
-    Name="com.example.go2drive"
-    Publisher="CN=My Company"
+    Name="com.bramarcor.go2drive"
+    Publisher="CN=Bramarcor"
     Version="0.1.0.0"
     ProcessorArchitecture="x64" />
   
   <Properties>
-    <DisplayName>My Product</DisplayName>
-    <PublisherDisplayName>My Company</PublisherDisplayName>
-    <Description>A go2drive application</Description>
+    <DisplayName>Go2Drive</DisplayName>
+    <PublisherDisplayName>Bramarcor</PublisherDisplayName>
+    <Description>Subida rápida de archivos a Google Drive desde el explorador de Windows</Description>
     <Logo>Assets\StoreLogo.png</Logo>
   </Properties>
   
@@ -29,10 +29,10 @@
   </Resources>
   
   <Applications>
-    <Application Id="com.example.go2drive" Executable="go2drive.exe" EntryPoint="Windows.FullTrustApplication">
+    <Application Id="com.bramarcor.go2drive" Executable="go2drive.exe" EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements
-        DisplayName="My Product"
-        Description="A go2drive application"
+        DisplayName="Go2Drive"
+        Description="Subida rápida de archivos a Google Drive desde el explorador de Windows"
         BackgroundColor="transparent"
         Square150x150Logo="Assets\Square150x150Logo.png"
         Square44x44Logo="Assets\Square44x44Logo.png">

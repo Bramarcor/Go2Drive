@@ -3,26 +3,26 @@
 #
 # The lines below are called `modelines`. See `:help modeline`
 
-name: "go2drive.exe"
+name: "go2drive"
 arch: ${GOARCH}
 platform: "linux"
 version: "0.1.0"
 section: "default"
 priority: "extra"
 maintainer: ${GIT_COMMITTER_NAME} <${GIT_COMMITTER_EMAIL}>
-description: "A go2drive application"
-vendor: "My Company"
-homepage: "https://wails.io"
+description: "Subida rápida de archivos a Google Drive desde el explorador de Windows"
+vendor: "Bramarcor"
+homepage: "https://github.com/Bramarcor/Go2Drive"
 license: "MIT"
 release: "1"
 
 contents:
-  - src: "./bin/go2drive.exe"
-    dst: "/usr/local/bin/go2drive.exe"
+  - src: "./bin/go2drive"
+    dst: "/usr/local/bin/go2drive"
   - src: "./build/appicon.png"
-    dst: "/usr/share/icons/hicolor/128x128/apps/go2drive.exe.png"
-  - src: "./build/linux/go2drive.exe.desktop"
-    dst: "/usr/share/applications/go2drive.exe.desktop"
+    dst: "/usr/share/icons/hicolor/128x128/apps/go2drive.png"
+  - src: "./build/linux/go2drive.desktop"
+    dst: "/usr/share/applications/go2drive.desktop"
 
 # Default dependencies for the GTK4 + WebKitGTK 6.0 stack (Ubuntu 24.04+ / Debian 13+)
 depends:

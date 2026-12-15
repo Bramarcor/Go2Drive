@@ -7,11 +7,11 @@
 		"0409": {
 			"FileVersion": "0.1.0",
 			"ProductVersion": "0.1.0",
-			"CompanyName": "My Company",
-			"FileDescription": "A go2drive application",
-			"LegalCopyright": "© 2026, My Company",
-			"ProductName": "My Product",
-			"Comments": "This is a comment"
+			"CompanyName": "Bramarcor",
+			"FileDescription": "Subida rápida de archivos a Google Drive desde el explorador de Windows",
+			"LegalCopyright": "© 2026 Bramarcor",
+			"ProductName": "Go2Drive",
+			"Comments": "Subí archivos a Google Drive desde Windows con clic derecho o SendTo."
 		}
 	}
 }

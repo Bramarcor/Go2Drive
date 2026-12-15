@@ -10,24 +10,24 @@
     <Installer
         Path="go2drive.exe"
         Arguments=""
-        InstallLocation="C:\Program Files\My Company\My Product">
+        InstallLocation="C:\Program Files\Bramarcor\Go2Drive">
     </Installer>
     <PackageInformation
-        PackageName="My Product"
-        PackageDisplayName="My Product"
-        PublisherName="CN=My Company"
-        PublisherDisplayName="My Company"
+        PackageName="Go2Drive"
+        PackageDisplayName="Go2Drive"
+        PublisherName="CN=Bramarcor"
+        PublisherDisplayName="Bramarcor"
         Version="0.1.0.0"
-        PackageDescription="A go2drive application">
+        PackageDescription="Subida rápida de archivos a Google Drive desde el explorador de Windows">
         <Capabilities>
             <Capability Name="runFullTrust" />
             
         </Capabilities>
         <Applications>
             <Application
-                Id="com.example.go2drive"
-                Description="A go2drive application"
-                DisplayName="My Product"
+                Id="com.bramarcor.go2drive"
+                Description="Subida rápida de archivos a Google Drive desde el explorador de Windows"
+                DisplayName="Go2Drive"
                 ExecutableName="go2drive.exe"
                 EntryPoint="Windows.FullTrustApplication">
                 
@@ -41,9 +41,9 @@
         </Dependencies>
         <Properties>
             <Framework>false</Framework>
-            <DisplayName>My Product</DisplayName>
-            <PublisherDisplayName>My Company</PublisherDisplayName>
-            <Description>A go2drive application</Description>
+            <DisplayName>Go2Drive</DisplayName>
+            <PublisherDisplayName>Bramarcor</PublisherDisplayName>
+            <Description>Subida rápida de archivos a Google Drive desde el explorador de Windows</Description>
             <Logo>Assets\AppIcon.png</Logo>
         </Properties>
     </PackageInformation>
