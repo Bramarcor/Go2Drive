@@ -1,6 +1,6 @@
 # UPDATES.md — Sistema de actualizaciones de Go2Drive
 
-> **Estado:** núcleo del updater (Hito 2), integración Wails/UI/tray/E2E local (Hito 3) y pipeline CI/artefactos firmados + releases `v0.2.0`/`v0.2.1` publicados y validados (Hito 4) implementados; firma Authenticode pendiente (Hito 5). Este documento es la fuente de verdad para las próximas sesiones de trabajo.
+> **Estado:** núcleo del updater (Hito 2), integración Wails/UI/tray/E2E local (Hito 3), pipeline CI/artefactos firmados + releases `v0.2.0`/`v0.2.1` publicados y validados (Hito 4) y sitio GitHub Pages + Code signing policy + política de privacidad publicados (Hito 5, requisitos de postulación) implementados; firma Authenticode pendiente de aprobación de SignPath Foundation. Este documento es la fuente de verdad para las próximas sesiones de trabajo.
 > **Rama:** `main` · **Base:** `0.2.1` · **Actualizado:** 2026-12-15
 > **Alcance:** cómo una instalación existente detecta, descarga, verifica e instala un release nuevo sin reinstalar, sin UAC y sin tocar el registro.
 > **Estrategia acordada:** migrar el repositorio a **GitHub público**, usar **GitHub Releases** como canal de distribución/feed del updater y postular a **SignPath Foundation** (gratuito para proyectos Open Source) para firmar cada `.exe` automáticamente desde **GitHub Actions** (`windows-latest`).
@@ -174,6 +174,16 @@ Reglas para el diseño del updater y releases:
    4. Firmar `stable.json` con Ed25519 (`stable.json.sig`).
 3. **Firma dual en un mismo release:** Ed25519 protege la integridad/origen del *feed* antes del swap; Authenticode protege la ejecución del nuevo `.exe` frente a Windows después del swap.
 
+#### Sitio público y políticas (requisitos de signpath.org/apply)
+
+SignPath Foundation exige portada, página de descarga, **Code signing policy** y política de privacidad accesibles públicamente:
+
+- Sitio estático en `docs/` publicado con GitHub Pages (`main` → `/docs`): `https://bramarcor.github.io/Go2Drive/` con `index.html`, `download.html`, `code-signing.html` y `privacy.html` (assets en `docs/assets/`).
+- `CODE_SIGNING.md` y `PRIVACY.md` en la raíz del repo, enlazados desde `README.md` y desde el sitio.
+- La Code signing policy incluye la frase exacta *"Free code signing provided by SignPath.io, certificate by SignPath Foundation"*, los roles Authors/Reviewers/Approvers (`Bramarcor`, mantenedor único) y el alcance de lo que se firma.
+- Cada `release-notes/vX.Y.Z.md` debe incluir la línea **Code signing policy** con la frase y el link al sitio (validado por `release:prepare`).
+- El estado actual ("pendiente de aprobación") se actualiza en `README.md`, `docs/*.html`, `CODE_SIGNING.md` cuando SignPath apruebe la suscripción.
+
 #### Opciones de certificado para distribución pública
 
 | Opción | Costo aproximado | Requisitos y notas |
@@ -295,6 +305,7 @@ Antes de publicar en GitHub o solicitar el alta en **SignPath Foundation**:
 2. **Licencia OSI (`LICENSE`):** agregar archivo `LICENSE` en la raíz (ej. MIT o Apache-2.0); obligatorio para calificar como Open Source en SignPath.
 3. **Metadatos definitivos del binario:** reemplazar `My Company` / `My Product` en `build/config.yml` y `build/windows/info.json` por los valores reales de **Go2Drive**.
 4. **Secretos en GitHub Actions:** configurar `GO2DRIVE_CLIENT_ID`, `GO2DRIVE_CLIENT_SECRET`, la clave privada Ed25519 del feed (`UPDATER_ED25519_KEY`) y, tras la aprobación de SignPath, `SIGNPATH_API_TOKEN` / `SIGNPATH_ORGANIZATION_ID`.
+5. **Sitio y políticas para SignPath (Hito 5):** GitHub Pages habilitado en `main` → `/docs`; `README.md`, `CODE_SIGNING.md`, `PRIVACY.md` y las páginas de descarga/release enlazan la Code signing policy.
 
 ### 8.2 Validación local / Agente — `wails3 task release:prepare VERSION=0.2.0`
 
@@ -321,7 +332,7 @@ Antes de publicar en GitHub o solicitar el alta en **SignPath Foundation**:
 5. Crear el Release en **GitHub Releases** en estado **Draft** (o reutilizar un Draft existente; falla si ya está publicado), subir `.exe` → `SHA256SUMS.txt` → `stable.json` → `stable.json.sig`.
 6. El mantenedor verifica el Draft y lo publica manualmente; recién entonces `releases/latest/download/stable.json` queda público. El workflow no publica.
 
-*(La rama huérfana `releases` de GitLab queda únicamente como archivo histórico de `v0.1.0` y se deprecia al completar la migración a GitHub Releases).*
+*(La antigua rama huérfana `releases` de GitLab, archivo histórico de `v0.1.0`, fue eliminada al completar la migración a GitHub Releases).*
 
 ---
 
@@ -349,8 +360,10 @@ Antes de publicar en GitHub o solicitar el alta en **SignPath Foundation**:
 | `.github/workflows/release.yml` (nuevo) | Build en `windows-latest`, firma Authenticode (SignPath), firma Ed25519 y subida a GitHub Releases. |
 | `cmd/release-tool/` + `internal/release/` (nuevo) | `version-check`, generación/firma de `stable.json`/`.sig`/`SHA256SUMS.txt` y orquestación de `release:prepare`. |
 | `release-notes/v0.2.0.md` (nuevo) | Notas por versión usadas como body del Release y `notes` del manifest. |
-| `RELEASING.md` | Transición de rama `releases` de GitLab a GitHub Releases + SignPath. |
+| `RELEASING.md` | Publicación de releases en GitHub Releases + SignPath. |
 | `SPEC.md` | Módulo de actualizaciones y fin de la limitación “canal de actualización”. |
+| `docs/` (nuevo) | Sitio GitHub Pages: `index.html`, `download.html`, `code-signing.html`, `privacy.html`, `assets/style.css`, `assets/appicon.svg`, `.nojekyll`. |
+| `CODE_SIGNING.md`, `PRIVACY.md` (nuevo) | Políticas públicas canónicas en Markdown (requisito de SignPath Foundation). |
 
 ---
 
@@ -364,7 +377,7 @@ El roadmap se divide en **5 hitos incrementales**, cada uno con alcance acotado 
 | **Hito 2 — Núcleo puro del updater, config y CLI** | `internal/update/` (`pubkey.go`, `feed.go`, `state.go`, `writable_windows.go`), `auto_check_updates`/`update_channel` en `internal/config/config.go` y flags `--version`/`--self-test` en `internal/cli/cli.go`. | `go test ./internal/update/... ./internal/config/... ./internal/cli/...` con `httptest.Server` (manifest válido, firma rota, downgrade, URL relativa, directorio no escribible, migración de `config.json`); ejecutar `bin\go2drive.exe --version` y `--self-test` (exit `0` sin levantar Wails/daemon). |
 | **Hito 3 — Integración Wails, UI, tray y E2E local** | `updater.HandleHelperMode()` al inicio de `main.go`, `app.Updater.Init(...)` con `WindowNone`, `Queue.Busy()`, servicio/eventos en `internal/ui`, ítem en `internal/tray`, toast único en `internal/notify` y tarjeta **Actualizaciones** en `frontend/`. | `wails3 generate bindings`, `npm run build` (`frontend/`), `go vet ./...`, `go test ./...`, `wails3 task build` + **test E2E con servidor HTTP local**: check → descarga → `StateReady` → reinicio → swap por helper → relanzamiento, firma inválida, digest corrupto con rollback, cola ocupada y carpeta solo lectura. |
 | **Hito 4 — Pipeline CI en GitHub Actions y `v0.2.0`** | Tareas `version:check` y `release:prepare` en `Taskfile.yml`; workflow `.github/workflows/release.yml` en `windows-latest` que compila, genera `SHA256SUMS.txt`, crea y firma `stable.json` (`stable.json.sig`) y sube Draft Release en GitHub. | Ejecutar workflow con `v0.2.0` (instalación manual única desde `0.1.0`) y un release de prueba `0.2.1`; verificar descarga anónima (`200 OK` en `releases/latest/download/stable.json`), SHA-256 coincidente y auto-actualización real `0.2.0 → 0.2.1`. |
-| **Hito 5 — Firma gratuita OSS con SignPath Foundation** | Postulación del repo público en SignPath, alta de `SIGNPATH_API_TOKEN` / `SIGNPATH_ORGANIZATION_ID` y paso `signpath/github-action-submit-signing-request` en `.github/workflows/release.yml` **antes** de calcular hashes/manifest. *(Luego: canal `beta`, `arm64`, deltas si aplica).* | Verificar firma Authenticode + timestamp (`Get-AuthenticodeSignature .\go2drive.exe` → `Valid`) y probar descarga manual + auto-update en Windows 11 con **Smart App Control** activado sin bloqueos. |
+| **Hito 5 — Firma gratuita OSS con SignPath Foundation** | Sitio GitHub Pages con home/descarga, Code signing policy y privacidad; postulación del repo público en SignPath; alta de `SIGNPATH_API_TOKEN` / `SIGNPATH_ORGANIZATION_ID` y paso `signpath/github-action-submit-signing-request` en `.github/workflows/release.yml` **antes** de calcular hashes/manifest. *(Luego: canal `beta`, `arm64`, deltas si aplica).* | Verificar firma Authenticode + timestamp (`Get-AuthenticodeSignature .\go2drive.exe` → `Valid`) y probar descarga manual + auto-update en Windows 11 con **Smart App Control** activado sin bloqueos. |
 
 ---
 
@@ -398,6 +411,12 @@ El roadmap se divide en **5 hitos incrementales**, cada uno con alcance acotado 
 20. **`release:prepare` (RESUELTO):** solo valida e imprime checklist; no crea commits, tags ni pushea. Usa `go run golang.org/x/vuln/cmd/govulncheck@latest ./...`, exige worktree limpio en `main`, tag inexistente, credenciales OAuth y notas de release.
 21. **`v0.2.1` (RESUELTO):** queda publicada como `latest` (el canal es fijo `stable`); no se borra ni reutiliza.
 22. **`publishedAt` (RESUELTO):** hora UTC del momento de generación del manifest en el workflow.
+
+### Decisiones de implementación del Hito 5 (parciales)
+
+23. **Sitio público (RESUELTO):** estático en `docs/`, publicado con GitHub Pages (`main` → `/docs`) en `https://bramarcor.github.io/Go2Drive/`; sin build ni framework (HTML/CSS vanilla, español con los términos y frases exigidos por SignPath en inglés).
+24. **Políticas (RESUELTO):** `CODE_SIGNING.md` y `PRIVACY.md` en la raíz; el sitio las refleja y `README.md` las enlaza. Contacto vía GitHub Issues, sin publicar email. Estado de firma indicado como pendiente de aprobación hasta que SignPath esté activo.
+25. **Notas de release (RESUELTO):** cada `release-notes/vX.Y.Z.md` nueva incluye al pie la línea **Code signing policy** con la frase requerida y link al sitio; `release:prepare` falla si falta.
 
 ---
 
@@ -453,7 +472,9 @@ El roadmap se divide en **5 hitos incrementales**, cada uno con alcance acotado 
   - Auto-actualización real verificada: el binario `0.2.0` detectó `v0.2.1` desde GitHub Releases, la UI descargó/verificó el manifest y el binario, y **Reiniciar y actualizar** ejecutó el helper, reemplazó `go2drive.exe` por `0.2.1` (SHA-256 coincidente) y relanzó el daemon (`app.log`: `version=0.2.1`).
 
 ### Hito 5 — Firma gratuita OSS con SignPath Foundation
-- [ ] Postular el repositorio público de GitHub en [signpath.org](https://signpath.org/open-source).
+- [x] Crear sitio estático en `docs/` y habilitar GitHub Pages (`main` → `/docs`): home, descarga, Code signing policy y privacidad en `https://bramarcor.github.io/Go2Drive/`.
+- [x] Agregar `CODE_SIGNING.md` y `PRIVACY.md`, enlazarlos en `README.md` y exigir la línea *Code signing policy* en cada `release-notes/vX.Y.Z.md` (validado por `release:prepare`).
+- [ ] Postular el repositorio público de GitHub en [signpath.org/apply](https://signpath.org/apply) con las URLs del sitio (home, descarga, code signing policy, privacidad) y descripción del proyecto.
 - [ ] Una vez aprobado, vincular el conector de SignPath en GitHub y agregar `SIGNPATH_API_TOKEN` / `SIGNPATH_ORGANIZATION_ID` en GitHub Secrets.
 - [ ] Activar `signpath/github-action-submit-signing-request` en `.github/workflows/release.yml` **antes** del cálculo de `SHA256SUMS.txt` y `stable.json`.
 - [ ] **Validación:** verificar `Get-AuthenticodeSignature .\go2drive.exe` (`Valid` + timestamp) y probar descarga manual + auto-update en Windows 11 con **Smart App Control** activado sin bloqueos.

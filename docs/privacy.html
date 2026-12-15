@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Política de privacidad — Go2Drive</title>
+    <meta name="description" content="Política de privacidad de Go2Drive: datos locales, conexiones a Google Drive y GitHub Releases, sin telemetría.">
+    <link rel="icon" type="image/svg+xml" href="assets/appicon.svg">
+    <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<header class="site-header">
+    <div class="wrap">
+        <a class="brand" href="index.html">
+            <img src="assets/appicon.svg" alt="">
+            Go2Drive
+        </a>
+        <nav class="site-nav" aria-label="Navegación principal">
+            <a href="index.html">Inicio</a>
+            <a href="download.html">Descargar</a>
+            <a href="code-signing.html">Code signing policy</a>
+            <a href="privacy.html" aria-current="page">Privacidad</a>
+            <a href="https://github.com/Bramarcor/Go2Drive" rel="noopener">GitHub</a>
+        </nav>
+    </div>
+</header>
+
+<main>
+    <div class="wrap page-narrow">
+        <h1>Política de privacidad</h1>
+        <p class="lead">
+            Go2Drive es una aplicación local para Windows: no tiene servidor propio, no incluye
+            telemetría ni analítica, y solo se comunica por red con los servicios necesarios para
+            cumplir la acción que vos solicitás.
+        </p>
+
+        <h2>Datos que se envían por red</h2>
+        <h3>Google Drive (cuenta de Google del usuario)</h3>
+        <ul>
+            <li>
+                Solo cuando abrís un documento local con Go2Drive, la aplicación lo sube a tu propia
+                cuenta de Google Drive mediante la API oficial de Google Drive v3.
+            </li>
+            <li>
+                El permiso OAuth solicitado es <code>drive.file</code>: acceso únicamente a los
+                archivos que crea o abre la propia aplicación. Go2Drive no lee ni modifica el resto
+                de tu Drive.
+            </li>
+            <li>
+                El inicio de sesión se completa en el navegador con el flujo OAuth 2.0 de Google,
+                usando un servidor local de loopback (<code>127.0.0.1</code>) en tu equipo. La
+                contraseña de Google nunca pasa por Go2Drive.
+            </li>
+            <li>
+                Las subidas, búsquedas de carpetas y aperturas de documentos ocurren solo por
+                acción del usuario o del enlace que el usuario abre.
+            </li>
+        </ul>
+
+        <h3>GitHub Releases (actualizaciones)</h3>
+        <ul>
+            <li>
+                Si la búsqueda automática de actualizaciones está activa, o cuando pulsás
+                <strong>Buscar actualizaciones</strong>, la aplicación descarga
+                <code>stable.json</code> y <code>stable.json.sig</code> desde
+                <code>https://github.com/Bramarcor/Go2Drive/releases/latest/download/</code>.
+            </li>
+            <li>
+                Un ejecutable nuevo solo se descarga cuando vos iniciás la descarga desde la UI.
+                El updater verifica la firma Ed25519 del manifest y el SHA-256 del binario antes de
+                usarlo.
+            </li>
+            <li>
+                No se envía información tuya en esas solicitudes; como en cualquier descarga HTTP,
+                GitHub recibe los metadatos normales de conexión (dirección IP, user-agent).
+            </li>
+        </ul>
+
+        <h2>Datos almacenados localmente</h2>
+        <p>
+            Todos los datos de Go2Drive viven en <code>%LOCALAPPDATA%\Go2Drive\</code> y no salen de
+            tu equipo:
+        </p>
+        <table>
+            <thead>
+                <tr><th>Archivo</th><th>Contenido</th></tr>
+            </thead>
+            <tbody>
+                <tr><td><code>config.json</code></td><td>Preferencias de la aplicación.</td></tr>
+                <tr><td><code>history.db</code> (+ <code>-wal</code>, <code>-shm</code>)</td><td>Historial de archivos subidos y caché anti-duplicados por SHA-256.</td></tr>
+                <tr><td><code>token.json</code></td><td>Token OAuth y dirección de la cuenta de Google vinculada. No compartir.</td></tr>
+                <tr><td><code>update-state.json</code></td><td>Último chequeo, versión omitida y versión preparada para actualizar.</td></tr>
+                <tr><td><code>app.log</code> + respaldos, <code>crash.log</code></td><td>Logs locales de diagnóstico. No se envían automáticamente.</td></tr>
+                <tr><td><code>app.ico</code>, <code>icons\</code></td><td>Iconos de la aplicación y por tipo de archivo.</td></tr>
+            </tbody>
+        </table>
+
+        <h2>Uso de información de Google (Limited Use)</h2>
+        <p>
+            El uso y la transferencia a cualquier otra aplicación de información recibida de las
+            API de Google por parte de Go2Drive cumplirá con la
+            <a href="https://developers.google.com/terms/api-services-user-data-policy" rel="noopener">Google API Services User Data Policy</a>,
+            incluidos los requisitos de uso limitado (<em>Limited Use</em>). En particular:
+        </p>
+        <ul>
+            <li>La información de Google solo se usa para subir los archivos que el usuario elige y abrir enlaces de documentos.</li>
+            <li>No se vende ni se transfiere a terceros, salvo lo necesario para proveer la funcionalidad solicitada por el usuario.</li>
+            <li>No se usa para publicidad ni para entrenar modelos de lenguaje.</li>
+            <li>Ninguna persona lee esos datos, salvo con el consentimiento del usuario o por obligación legal.</li>
+        </ul>
+
+        <h2>Sin rastreo de terceros</h2>
+        <ul>
+            <li>Sin telemetría, analítica, crash reporting automático ni identificadores publicitarios.</li>
+            <li>Sin publicidad ni venta de datos.</li>
+            <li>Sin envío de información a servidores del mantenedor (no existe tal servidor).</li>
+        </ul>
+
+        <h2>Cómo borrar tus datos</h2>
+        <ul>
+            <li>
+                En la aplicación: <strong>Configuración → Sistema → Restablecer integración</strong>
+                permite borrar los datos locales y la integración con Windows.
+            </li>
+            <li>
+                Revocá el acceso de Go2Drive desde
+                <a href="https://myaccount.google.com/permissions" rel="noopener">myaccount.google.com/permissions</a>.
+            </li>
+            <li>
+                Cerrado el daemon, borrá la carpeta <code>%LOCALAPPDATA%\Go2Drive\</code>. Los
+                documentos ya subidos a tu Google Drive se administran desde Google Drive.
+            </li>
+        </ul>
+
+        <h2>Contacto</h2>
+        <p>
+            Para consultas sobre privacidad, abrí un issue en
+            <a href="https://github.com/Bramarcor/Go2Drive/issues" rel="noopener">GitHub Issues</a>.
+        </p>
+        <p class="small muted">
+            Versión Markdown en el repositorio:
+            <a href="https://github.com/Bramarcor/Go2Drive/blob/main/PRIVACY.md" rel="noopener">PRIVACY.md</a>.
+            Última actualización: 15 de diciembre de 2026.
+        </p>
+    </div>
+</main>
+
+<footer class="site-footer">
+    <div class="wrap">
+        <span>Go2Drive · MIT License · © 2026 Bramarcor</span>
+        <nav aria-label="Enlaces del pie">
+            <a href="index.html">Inicio</a>
+            <a href="download.html">Descargar</a>
+            <a href="code-signing.html">Code signing policy</a>
+            <a href="https://github.com/Bramarcor/Go2Drive/issues" rel="noopener">Soporte</a>
+        </nav>
+    </div>
+</footer>
+</body>
+</html>

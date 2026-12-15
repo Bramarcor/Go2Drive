@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Code signing policy — Go2Drive</title>
+    <meta name="description" content="Política de firma de código de Go2Drive: firma Authenticode gratuita proporcionada por SignPath.io, certificado de SignPath Foundation, alcance, roles y verificación.">
+    <link rel="icon" type="image/svg+xml" href="assets/appicon.svg">
+    <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<header class="site-header">
+    <div class="wrap">
+        <a class="brand" href="index.html">
+            <img src="assets/appicon.svg" alt="">
+            Go2Drive
+        </a>
+        <nav class="site-nav" aria-label="Navegación principal">
+            <a href="index.html">Inicio</a>
+            <a href="download.html">Descargar</a>
+            <a href="code-signing.html" aria-current="page">Code signing policy</a>
+            <a href="privacy.html">Privacidad</a>
+            <a href="https://github.com/Bramarcor/Go2Drive" rel="noopener">GitHub</a>
+        </nav>
+    </div>
+</header>
+
+<main>
+    <div class="wrap page-narrow">
+        <h1>Code signing policy</h1>
+
+        <div class="policy-statement">
+            <p>
+                <strong>Free code signing provided by SignPath.io, certificate by SignPath Foundation.</strong>
+            </p>
+            <p class="small" style="margin-bottom: 0;">
+                Sitios: <a href="https://about.signpath.io" rel="noopener">SignPath.io</a> ·
+                <a href="https://signpath.org" rel="noopener">SignPath Foundation</a>
+            </p>
+            <p class="small muted" style="margin-bottom: 0;">
+                Estado: alta del proyecto en SignPath Foundation pendiente de aprobación. Las
+                releases oficiales se firmarán con Authenticode (y timestamp RFC 3161) cuando la
+                suscripción esté activa. Las versiones <code>v0.2.0</code> y <code>v0.2.1</code> se
+                publicaron sin firma Authenticode.
+            </p>
+        </div>
+
+        <h2>Qué se firma</h2>
+        <ul>
+            <li>
+                Solo el ejecutable oficial de release
+                <code>go2drive-windows-amd64.exe</code>, compilado desde el código fuente de
+                <a href="https://github.com/Bramarcor/Go2Drive" rel="noopener">Bramarcor/Go2Drive</a>
+                en GitHub Actions sobre runners <code>windows-latest</code> al pushear un tag
+                <code>vX.Y.Z</code>.
+            </li>
+            <li>
+                La firma Authenticode se aplica en el pipeline <strong>después</strong> de compilar
+                el ejecutable y <strong>antes</strong> de calcular <code>SHA256SUMS.txt</code>,
+                <code>stable.json</code> y <code>stable.json.sig</code>. Firmar modifica el archivo,
+                por lo que los hashes publicados corresponden al binario ya firmado.
+            </li>
+            <li>
+                No se firman builds locales, compilaciones desde forks ni artefactos que no provengan
+                del workflow oficial de release.
+            </li>
+            <li>
+                Además de Authenticode, el canal de actualizaciones usa una firma Ed25519 sobre
+                <code>stable.json</code>, verificada por el updater integrado con la clave pública
+                embebida en el binario.
+            </li>
+        </ul>
+
+        <h2>Equipo y roles</h2>
+        <table>
+            <thead>
+                <tr><th>Rol</th><th>Miembro</th></tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td><strong>Authors</strong> (committers)</td>
+                    <td><a href="https://github.com/Bramarcor" rel="noopener">Bramarcor</a> — único mantenedor del repositorio.</td>
+                </tr>
+                <tr>
+                    <td><strong>Reviewers</strong></td>
+                    <td><a href="https://github.com/Bramarcor" rel="noopener">Bramarcor</a> revisa los cambios propuestos por personas externas (pull requests).</td>
+                </tr>
+                <tr>
+                    <td><strong>Approvers</strong></td>
+                    <td><a href="https://github.com/Bramarcor" rel="noopener">Bramarcor</a> aprueba cada solicitud de firma de release en SignPath.</td>
+                </tr>
+            </tbody>
+        </table>
+        <p class="small muted">
+            Go2Drive es un proyecto de mantenedor único; todas las cuentas del equipo tienen
+            autenticación de dos factores (MFA) activa en GitHub y en SignPath. Cada release
+            requiere aprobación manual de la solicitud de firma.
+        </p>
+
+        <h2>Cómo verificar la firma</h2>
+        <p>En PowerShell, sobre el ejecutable descargado de una release firmada:</p>
+<pre><code>Get-AuthenticodeSignature .\go2drive-windows-amd64.exe |
+    Format-List Status, StatusMessage, SignerCertificate, TimeStamperCertificate</code></pre>
+        <ul>
+            <li><code>Status</code> debe ser <code>Valid</code>.</li>
+            <li><code>SignerCertificate</code> corresponde a un certificado emitido por una CA pública a <strong>SignPath Foundation</strong>.</li>
+            <li><code>TimeStamperCertificate</code> debe estar presente (timestamp RFC 3161), para que la firma siga siendo válida tras vencer el certificado.</li>
+        </ul>
+        <p>Integridad adicional del ejecutable y del feed:</p>
+<pre><code>Get-FileHash .\go2drive-windows-amd64.exe -Algorithm SHA256
+Get-Content .\SHA256SUMS.txt
+Get-Content .\stable.json</code></pre>
+        <p class="small muted">
+            El hash calculado debe coincidir con <code>SHA256SUMS.txt</code> y con el campo
+            <code>digest</code> de <code>stable.json</code>. El updater verifica además la firma
+            Ed25519 de <code>stable.json</code> con la clave pública embebida antes de descargar.
+        </p>
+
+        <h2>Privacidad y contacto</h2>
+        <p>
+            El comportamiento en red de Go2Drive está descrito en la
+            <a href="privacy.html">política de privacidad</a>. Para consultas sobre esta política o
+            sobre la firma de código, abrí un issue en
+            <a href="https://github.com/Bramarcor/Go2Drive/issues" rel="noopener">GitHub Issues</a>.
+        </p>
+        <p class="small muted">
+            Versión Markdown en el repositorio:
+            <a href="https://github.com/Bramarcor/Go2Drive/blob/main/CODE_SIGNING.md" rel="noopener">CODE_SIGNING.md</a>.
+        </p>
+    </div>
+</main>
+
+<footer class="site-footer">
+    <div class="wrap">
+        <span>Go2Drive · MIT License · © 2026 Bramarcor</span>
+        <nav aria-label="Enlaces del pie">
+            <a href="index.html">Inicio</a>
+            <a href="download.html">Descargar</a>
+            <a href="privacy.html">Privacidad</a>
+            <a href="https://github.com/Bramarcor/Go2Drive/issues" rel="noopener">Soporte</a>
+        </nav>
+    </div>
+</footer>
+</body>
+</html>

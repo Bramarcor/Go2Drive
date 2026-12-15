@@ -8,6 +8,8 @@ Un solo ejecutable portable (`bin\go2drive.exe`, ~26 MB), escrito en **Go + Wail
 
 > **Versión 0.2.1** — actualización automática integrada y pipeline de releases en GitHub Actions.
 >
+> Sitio y descargas: <https://bramarcor.github.io/Go2Drive/> · [Code signing policy](https://bramarcor.github.io/Go2Drive/code-signing.html) · [Privacidad](https://bramarcor.github.io/Go2Drive/privacy.html)
+>
 > Documentación técnica completa: [`SPEC.md`](SPEC.md). Reglas para colaboradores y agentes: [`AGENTS.md`](AGENTS.md).
 >
 > Desarrollado con Antigravity, Claude Code y OpenCode — ver [Créditos](#créditos-y-herramientas).
@@ -37,6 +39,8 @@ Con la conversión a formato Google activa: `.docx`, `.doc`, `.odt` y `.rtf` van
 - [Datos locales](#datos-locales)
 - [Desarrollo y tests](#desarrollo-y-tests)
 - [Solución de problemas](#solución-de-problemas)
+- [Code signing policy](#code-signing-policy)
+- [Privacidad](#privacidad)
 - [Estado y limitaciones](#estado-y-limitaciones)
 - [Créditos y herramientas](#créditos-y-herramientas)
 
@@ -211,7 +215,7 @@ go build -ldflags="-H windowsgui" -o bin/go2drive.exe .
 
 ### Release y repositorio
 
-El proceso completo de bump de versión, notas por versión, `wails3 task release:prepare VERSION=X.Y.Z`, tag `vX.Y.Z`, workflow de GitHub Actions y publicación manual del Draft está en [`RELEASING.md`](RELEASING.md).
+El proceso completo de bump de versión, notas por versión, `wails3 task release:prepare VERSION=X.Y.Z`, tag `vX.Y.Z`, workflow de GitHub Actions y publicación manual del Draft está en [`RELEASING.md`](RELEASING.md). Cada `release-notes/vX.Y.Z.md` debe enlazar la [Code signing policy](https://bramarcor.github.io/Go2Drive/code-signing.html).
 
 ```powershell
 wails3 task version:check
@@ -231,7 +235,9 @@ El instalador queda en `bin\go2drive-<arch>-installer.exe` y requiere `makensis`
 
 ### Compartir el `.exe`
 
-El binario lleva las credenciales de la **aplicación**, no tu cuenta. Cada usuario inicia sesión con su propia cuenta y genera su propio `token.json`; tu Drive no es accesible para él. La app en **Production** permite cualquier cuenta; en **Testing** solo los usuarios de prueba y con re-login semanal. Todos comparten la cuota del proyecto OAuth. El `.exe` no está firmado: SmartScreen puede pedir confirmación.
+El binario lleva las credenciales de la **aplicación**, no tu cuenta. Cada usuario inicia sesión con su propia cuenta y genera su propio `token.json`; tu Drive no es accesible para él. La app en **Production** permite cualquier cuenta; en **Testing** solo los usuarios de prueba y con re-login semanal. Todos comparten la cuota del proyecto OAuth.
+
+Las releases oficiales publicadas hasta `v0.2.1` no llevan firma Authenticode: SmartScreen o Smart App Control pueden mostrar advertencias. La firma de código con **SignPath Foundation** está pendiente de aprobación (ver [Code signing policy](#code-signing-policy)); los builds locales (`wails3 task build`, `release:prepare`) tampoco se firman.
 
 ### Verificación antes de commitear
 
@@ -377,6 +383,22 @@ Convenciones principales: Go sin CGO, errores con contexto, escritura atómica d
 | La ventana está en blanco | Falta `frontend/dist` o falló Vite. Recompilá y revisá `app.log`. |
 | Quedó una instancia colgada | Tray → **Salir**, `--uninstall` o Administrador de tareas. |
 
+## Code signing policy
+
+**Free code signing provided by SignPath.io, certificate by SignPath Foundation.**
+
+Sitios oficiales: [SignPath.io](https://about.signpath.io) · [SignPath Foundation](https://signpath.org).
+
+- **Estado:** alta del proyecto en SignPath Foundation pendiente de aprobación. Cuando la suscripción esté activa, cada release oficial se firmará con Authenticode + timestamp RFC 3161 en el workflow de GitHub Actions, después de compilar y antes de generar `SHA256SUMS.txt` y `stable.json`/`.sig`.
+- **Alcance:** solo `go2drive-windows-amd64.exe` compilado en `windows-latest` desde este repositorio. No se firman builds locales ni forks.
+- **Roles:** Authors/Committers, Reviewers y Approvers: [Bramarcor](https://github.com/Bramarcor) (mantenedor único, MFA activo en GitHub y SignPath). Cada release requiere aprobación manual de la solicitud de firma.
+- **Verificación:** `Get-AuthenticodeSignature .\go2drive-windows-amd64.exe` debe devolver `Status: Valid`, firmante **SignPath Foundation** y `TimeStamperCertificate` presente. El hash SHA-256 debe coincidir con `SHA256SUMS.txt` y `stable.json`, cuyo manifest además está firmado con Ed25519.
+- **Política completa:** [`CODE_SIGNING.md`](CODE_SIGNING.md) · <https://bramarcor.github.io/Go2Drive/code-signing.html> (enlazada también en la [página de descarga](https://bramarcor.github.io/Go2Drive/download.html) y en las notas de cada release nueva).
+
+## Privacidad
+
+Go2Drive solo se comunica por red con la API de Google Drive de la cuenta del usuario (scope `drive.file`, únicamente al subir los archivos elegidos) y con GitHub Releases para consultar/descargar actualizaciones. Guarda configuración, historial y token en `%LOCALAPPDATA%\Go2Drive\`; no tiene telemetría, analítica ni publicidad. Detalle completo en [`PRIVACY.md`](PRIVACY.md) · <https://bramarcor.github.io/Go2Drive/privacy.html>.
+
 ## Estado y limitaciones
 
 | Área | Estado |
@@ -386,11 +408,12 @@ Convenciones principales: Go sin CGO, errores con contexto, escritura atómica d
 | Canal de actualizaciones (feed firmado, UI/tray y swap in-place) | ✅ Implementado ([`UPDATES.md`](UPDATES.md)) |
 | GitHub público, licencia MIT y metadatos definitivos | ✅ Implementado |
 | Pipeline de releases en GitHub Actions (`version:check`, `release:prepare`, `release.yml`) | ✅ Implementado y validado (Hito 4): `v0.2.0` y `v0.2.1` publicados; auto-actualización `0.2.0 → 0.2.1` verificada |
-| Firma OSS con Authenticode (SignPath Foundation) | 🚧 Planificado (Hito 5, [`UPDATES.md`](UPDATES.md)) |
+| Sitio GitHub Pages, Code signing policy y política de privacidad | ✅ Publicados en `docs/` (<https://bramarcor.github.io/Go2Drive/>) |
+| Firma OSS con Authenticode (SignPath Foundation) | 🚧 Sitio y requisitos listos; alta en SignPath pendiente de aprobación (Hito 5, [`UPDATES.md`](UPDATES.md)) |
 
 Limitaciones: solo Windows, una cuenta a la vez, cola en memoria, sin vigilancia de carpetas, sin historial en la UI y UI solo en español.
 
-Próximos pasos: firma de código con SignPath Foundation (Hito 5 de [`UPDATES.md`](UPDATES.md)), persistir la cola, múltiples cuentas, vigilancia de carpetas, historial en la UI e i18n.
+Próximos pasos: completar el alta en SignPath Foundation e integrar la firma Authenticode en el workflow (Hito 5 de [`UPDATES.md`](UPDATES.md)), persistir la cola, múltiples cuentas, vigilancia de carpetas, historial en la UI e i18n.
 
 ## Créditos y herramientas
 

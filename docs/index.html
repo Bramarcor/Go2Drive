@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Go2Drive — Abrí documentos de Office en Google Drive desde Windows</title>
+    <meta name="description" content="Go2Drive es una app portable para Windows 10/11 que sube documentos locales a Google Drive y los abre en Google Docs, Sheets o Slides desde el Explorador.">
+    <link rel="icon" type="image/svg+xml" href="assets/appicon.svg">
+    <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<header class="site-header">
+    <div class="wrap">
+        <a class="brand" href="index.html">
+            <img src="assets/appicon.svg" alt="">
+            Go2Drive
+        </a>
+        <nav class="site-nav" aria-label="Navegación principal">
+            <a href="index.html" aria-current="page">Inicio</a>
+            <a href="download.html">Descargar</a>
+            <a href="code-signing.html">Code signing policy</a>
+            <a href="privacy.html">Privacidad</a>
+            <a href="https://github.com/Bramarcor/Go2Drive" rel="noopener">GitHub</a>
+        </nav>
+    </div>
+</header>
+
+<main>
+    <div class="wrap">
+        <section class="hero">
+            <div>
+                <h1>Go2Drive</h1>
+                <p class="lead">
+                    Abrí un <code>.docx</code> desde el Explorador de Windows y abrilo en
+                    <strong>Google Docs</strong>, sin subirlo a mano. Go2Drive es una aplicación
+                    residente para Windows 10/11 que sube tus documentos a una carpeta organizada
+                    de Google Drive y los abre en el navegador.
+                </p>
+                <div class="hero-actions">
+                    <a class="btn btn-primary" href="download.html">Descargar para Windows</a>
+                    <a class="btn" href="https://github.com/Bramarcor/Go2Drive" rel="noopener">Ver código en GitHub</a>
+                </div>
+                <p class="small muted" style="margin-top: 1rem;">
+                    Licencia MIT · Un solo ejecutable portable (~26 MB) · Sin instalador obligatorio ni permisos de administrador
+                </p>
+            </div>
+            <img class="hero-icon" src="assets/appicon.svg" alt="Icono de Go2Drive">
+        </section>
+
+        <section>
+            <h2>Qué hace</h2>
+            <div class="grid">
+                <article class="card">
+                    <h3>Subida automática</h3>
+                    <p>Detecta el archivo que abrís desde el Explorador, el menú contextual, «Enviar a» o la línea de comandos, lo sube a Drive y lo abre en Google Docs, Sheets o Slides.</p>
+                </article>
+                <article class="card">
+                    <h3>Sin duplicados</h3>
+                    <p>Calcula el SHA-256 de cada archivo y lo guarda en una caché SQLite local: si no cambió, abre la copia existente sin volver a subirlo.</p>
+                </article>
+                <article class="card">
+                    <h3>Bandeja del sistema</h3>
+                    <p>Vive en el system tray, muestra los últimos 5 archivos, permite pausar la interceptación y notifica con acciones nativas de Windows.</p>
+                </article>
+                <article class="card">
+                    <h3>Integración real con Windows</h3>
+                    <p>Inicio automático, menú contextual, «Enviar a», asociaciones de archivo en HKCU y notificaciones con AUMID propio. Todo bajo tu usuario, sin UAC.</p>
+                </article>
+                <article class="card">
+                    <h3>Carpetas organizadas</h3>
+                    <p>Subcarpetas por fecha opcionales (<code>YYYY-MM-DD</code>, <code>YYYY-Www</code>, <code>YYYY-MM</code>) creadas una sola vez aunque lleguen varios archivos a la vez.</p>
+                </article>
+                <article class="card">
+                    <h3>Actualizaciones firmadas</h3>
+                    <p>El updater integrado consulta un manifest firmado con Ed25519, verifica el SHA-256 del binario y lo reemplaza en su ruta actual sin reinstalar.</p>
+                </article>
+            </div>
+        </section>
+
+        <section>
+            <h2>Cómo funciona</h2>
+            <ol>
+                <li>Abrís un documento local desde el Explorador, el menú contextual, «Enviar a» o la línea de comandos.</li>
+                <li>El mismo <code>.exe</code> arranca en modo disparador, envía la ruta al daemon por un Named Pipe y termina en milisegundos.</li>
+                <li>El daemon abre el archivo, responde el ACK, calcula su SHA-256 y consulta la caché local.</li>
+                <li>Si el archivo es nuevo o cambió, lo sube a Google Drive; si no, abre la copia existente.</li>
+                <li>El navegador abre el documento con el perfil elegido y, opcionalmente, copia el enlace o manda el original a la papelera.</li>
+            </ol>
+        </section>
+
+        <section>
+            <h2>Formatos soportados</h2>
+            <p>
+                <strong>Activos por defecto:</strong> <code>.docx</code>, <code>.doc</code>,
+                <code>.xlsx</code>, <code>.xls</code>, <code>.pptx</code>, <code>.ppt</code>.
+                Se pueden habilitar además <code>.csv</code>, <code>.ods</code>, <code>.odt</code>,
+                <code>.odp</code> y <code>.rtf</code> desde la configuración.
+            </p>
+        </section>
+
+        <section>
+            <h2>Requisitos</h2>
+            <ul>
+                <li>Windows 10 u 11 (x64).</li>
+                <li>WebView2 Runtime (incluido en Windows 11 y en las instalaciones actualizadas de Windows 10).</li>
+                <li>Conexión a internet y una cuenta de Google con acceso a Google Drive.</li>
+            </ul>
+        </section>
+
+        <section aria-labelledby="code-signing-policy">
+            <h2 id="code-signing-policy">Code signing policy</h2>
+            <div class="policy-statement">
+                <p>
+                    <strong>Free code signing provided by SignPath.io, certificate by SignPath Foundation.</strong>
+                </p>
+                <p class="small muted" style="margin-bottom: 0;">
+                    Estado actual: alta en SignPath Foundation pendiente de aprobación. Las releases
+                    oficiales se firmarán con Authenticode cuando la suscripción esté activa; las
+                    versiones <code>v0.2.0</code> y <code>v0.2.1</code> no tienen firma.
+                </p>
+            </div>
+            <p>
+                Solo se firma el ejecutable oficial <code>go2drive-windows-amd64.exe</code>, compilado
+                desde este repositorio público en GitHub Actions. Los detalles de alcance, roles y
+                verificación están en la <a href="code-signing.html">Code signing policy completa</a>.
+            </p>
+        </section>
+
+        <section>
+            <h2>Privacidad</h2>
+            <p>
+                Tus archivos se envían únicamente a tu propia cuenta de Google Drive cuando vos los
+                abrís con Go2Drive. La configuración, el historial y el token OAuth se guardan solo
+                en <code>%LOCALAPPDATA%\Go2Drive\</code>. No hay telemetría, analítica ni publicidad.
+                Más detalles en la <a href="privacy.html">política de privacidad</a>.
+            </p>
+        </section>
+    </div>
+</main>
+
+<footer class="site-footer">
+    <div class="wrap">
+        <span>Go2Drive · MIT License · © 2026 Bramarcor</span>
+        <nav aria-label="Enlaces del pie">
+            <a href="download.html">Descargar</a>
+            <a href="code-signing.html">Code signing policy</a>
+            <a href="privacy.html">Privacidad</a>
+            <a href="https://github.com/Bramarcor/Go2Drive/issues" rel="noopener">Soporte</a>
+        </nav>
+    </div>
+</footer>
+</body>
+</html>

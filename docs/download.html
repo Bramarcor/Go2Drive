@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Descargar Go2Drive — Windows 10/11</title>
+    <meta name="description" content="Descargá Go2Drive para Windows 10/11: ejecutable portable, requisitos, verificación de integridad y estado de firma de código.">
+    <link rel="icon" type="image/svg+xml" href="assets/appicon.svg">
+    <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<header class="site-header">
+    <div class="wrap">
+        <a class="brand" href="index.html">
+            <img src="assets/appicon.svg" alt="">
+            Go2Drive
+        </a>
+        <nav class="site-nav" aria-label="Navegación principal">
+            <a href="index.html">Inicio</a>
+            <a href="download.html" aria-current="page">Descargar</a>
+            <a href="code-signing.html">Code signing policy</a>
+            <a href="privacy.html">Privacidad</a>
+            <a href="https://github.com/Bramarcor/Go2Drive" rel="noopener">GitHub</a>
+        </nav>
+    </div>
+</header>
+
+<main>
+    <div class="wrap page-narrow">
+        <h1>Descargar Go2Drive</h1>
+        <p class="lead">
+            Un único ejecutable portable para Windows 10/11. No requiere instalador ni permisos de
+            administrador: guardalo donde quieras y ejecutalo.
+        </p>
+
+        <div class="hero-actions">
+            <a class="btn btn-primary" href="https://github.com/Bramarcor/Go2Drive/releases/latest/download/go2drive-windows-amd64.exe">
+                Descargar go2drive-windows-amd64.exe
+            </a>
+            <a class="btn" href="https://github.com/Bramarcor/Go2Drive/releases/latest" rel="noopener">
+                Ver última release en GitHub
+            </a>
+        </div>
+        <p class="small muted">
+            El enlace de descarga directa siempre apunta a la release estable más reciente.
+        </p>
+
+        <h2>Requisitos</h2>
+        <ul>
+            <li>Windows 10 u 11 (x64).</li>
+            <li>WebView2 Runtime (incluido en Windows 11 y en instalaciones actualizadas de Windows 10).</li>
+            <li>Conexión a internet y una cuenta de Google con acceso a Google Drive.</li>
+        </ul>
+
+        <h2>Primeros pasos</h2>
+        <ol>
+            <li>Ejecutá <code>go2drive-windows-amd64.exe</code>.</li>
+            <li>Se crea <code>%LOCALAPPDATA%\Go2Drive\</code> y se abre el navegador para vincular tu cuenta de Google.</li>
+            <li>Autorizá el permiso <code>drive.file</code>; al terminar, Go2Drive queda en la bandeja del sistema.</li>
+            <li>Abrí un documento local con clic derecho → «Abrir con Go2Drive», «Enviar a», arrastrándolo o por línea de comandos.</li>
+        </ol>
+
+        <h2>Archivos de cada release</h2>
+        <table>
+            <thead>
+                <tr><th>Archivo</th><th>Descripción</th></tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td><a href="https://github.com/Bramarcor/Go2Drive/releases/latest/download/go2drive-windows-amd64.exe" rel="noopener"><code>go2drive-windows-amd64.exe</code></a></td>
+                    <td>Ejecutable portable oficial.</td>
+                </tr>
+                <tr>
+                    <td><a href="https://github.com/Bramarcor/Go2Drive/releases/latest/download/SHA256SUMS.txt" rel="noopener"><code>SHA256SUMS.txt</code></a></td>
+                    <td>Hash SHA-256 del ejecutable de la release.</td>
+                </tr>
+                <tr>
+                    <td><a href="https://github.com/Bramarcor/Go2Drive/releases/latest/download/stable.json" rel="noopener"><code>stable.json</code></a> + <code>.sig</code></td>
+                    <td>Manifest de actualizaciones firmado con Ed25519 (lo consume el updater integrado).</td>
+                </tr>
+            </tbody>
+        </table>
+
+        <h2>Verificar la descarga</h2>
+        <p class="small muted">
+            Reemplazá la ruta por la ubicación donde guardaste el archivo.
+        </p>
+<pre><code>Get-FileHash .\go2drive-windows-amd64.exe -Algorithm SHA256
+Get-Content .\SHA256SUMS.txt
+
+Get-AuthenticodeSignature .\go2drive-windows-amd64.exe |
+    Format-List Status, StatusMessage, SignerCertificate, TimeStamperCertificate</code></pre>
+
+        <h2 id="code-signing-policy">Code signing policy</h2>
+        <div class="policy-statement">
+            <p>
+                <strong>Free code signing provided by SignPath.io, certificate by SignPath Foundation.</strong>
+            </p>
+            <p class="small muted" style="margin-bottom: 0;">
+                Estado actual: alta en SignPath Foundation pendiente de aprobación. Las releases
+                oficiales se firmarán con Authenticode (con timestamp RFC 3161) cuando la
+                suscripción esté activa. Las versiones <code>v0.2.0</code> y <code>v0.2.1</code> se
+                publicaron sin firma Authenticode.
+            </p>
+        </div>
+        <p>
+            Solo se firma el binario oficial <code>go2drive-windows-amd64.exe</code> compilado en
+            GitHub Actions (<code>windows-latest</code>) desde este repositorio. Consultá alcance,
+            roles y verificación en la <a href="code-signing.html">Code signing policy</a>.
+        </p>
+        <div class="note">
+            <p>
+                <strong>SmartScreen y Smart App Control:</strong> una firma Authenticode válida
+                satisface a Windows, pero la reputación de SmartScreen se construye con descargas.
+                Cambios o binarios sin firma pueden mostrar advertencias; las actualizaciones
+                automáticas descargan el binario sin Mark-of-the-Web y verifican su hash y el
+                manifest firmado antes de reemplazarlo.
+            </p>
+        </div>
+
+        <h2>Actualizaciones</h2>
+        <p>
+            Go2Drive se actualiza solo: consulta el feed <code>stable.json</code>, verifica la firma
+            Ed25519 del manifest y el SHA-256 del ejecutable, y te pide confirmación antes de
+            descargar y reiniciar. La descarga y la instalación siempre las inicia el usuario desde
+            la tarjeta <strong>Actualizaciones</strong>.
+        </p>
+
+        <h2>Licencia</h2>
+        <p>
+            Go2Drive se distribuye bajo licencia
+            <a href="https://github.com/Bramarcor/Go2Drive/blob/main/LICENSE" rel="noopener">MIT</a>.
+            © 2026 Bramarcor.
+        </p>
+    </div>
+</main>
+
+<footer class="site-footer">
+    <div class="wrap">
+        <span>Go2Drive · MIT License · © 2026 Bramarcor</span>
+        <nav aria-label="Enlaces del pie">
+            <a href="index.html">Inicio</a>
+            <a href="code-signing.html">Code signing policy</a>
+            <a href="privacy.html">Privacidad</a>
+            <a href="https://github.com/Bramarcor/Go2Drive/issues" rel="noopener">Soporte</a>
+        </nav>
+    </div>
+</footer>
+</body>
+</html>

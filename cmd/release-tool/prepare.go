@@ -101,6 +101,9 @@ func (p *prepareRunner) run() error {
 	if strings.TrimSpace(string(notes)) == "" {
 		return fmt.Errorf("%s está vacío", notesPath)
 	}
+	if err := validateReleaseNotes(string(notes)); err != nil {
+		return fmt.Errorf("%s: %w (ver RELEASING.md §2.2)", notesPath, err)
+	}
 
 	step("5/15 Construyendo frontend (frontend/dist para go:embed)")
 	if _, err := p.stream("npm", "run", "build", "--prefix", "frontend"); err != nil {
@@ -193,18 +196,40 @@ func (p *prepareRunner) run() error {
 
 Checklist (release:prepare no crea commits, tags ni publica):
   [x] version:check, go vet, go test, govulncheck, bindings, build, smoke tests y E2E local
-  [ ] Revisar release-notes/%[2]s.md
+  [ ] Revisar release-notes/%[2]s.md (incluye la línea Code signing policy)
   [ ] Crear el tag:       git tag -a %[2]s -m "Go2Drive %[1]s"
   [ ] Pushear el tag:     git push origin %[2]s
   [ ] Esperar el workflow "Release" (crea un Draft en GitHub Releases)
   [ ] Verificar el Draft: descargar go2drive-windows-amd64.exe, SHA256SUMS.txt y stable.json(.sig)
+  [ ] Verificar Authenticode + timestamp: Get-AuthenticodeSignature .\go2drive-windows-amd64.exe
   [ ] Publicar manualmente el Draft en GitHub Releases
-  [ ] v0.2.0: probar instalación manual única desde 0.1.0
-  [ ] v0.2.1: probar la auto-actualización real 0.2.0 -> 0.2.1
+  [ ] Probar descarga manual y auto-update en Windows 11 con Smart App Control activo
+  [ ] Actualizar https://bramarcor.github.io/Go2Drive/ si cambió la información pública
 
-Nota: el binario de este hito todavía no lleva firma Authenticode (SignPath es el Hito 5);
-las notas de release deben aclararlo.
+Nota: release:prepare compila un binario local SIN firma Authenticode (preflight). La firma con
+SignPath Foundation la aplica el workflow de GitHub Actions antes de hashear y manifestar; las
+notas de release deben reflejar el estado real de la firma (pendiente o activa).
 `, p.version, tag)
+	return nil
+}
+
+const (
+	codeSigningPolicyPhrase = "Free code signing provided by SignPath.io, certificate by SignPath Foundation"
+	codeSigningPolicyURL    = "https://bramarcor.github.io/Go2Drive/code-signing.html"
+)
+
+// validateReleaseNotes exige la atribución de firma que SignPath Foundation
+// pide mostrar en las páginas de descarga/release.
+func validateReleaseNotes(notes string) error {
+	if !strings.Contains(notes, "Code signing policy") {
+		return fmt.Errorf("faltó la línea 'Code signing policy'")
+	}
+	if !strings.Contains(notes, codeSigningPolicyPhrase) {
+		return fmt.Errorf("faltó la frase %q", codeSigningPolicyPhrase)
+	}
+	if !strings.Contains(notes, codeSigningPolicyURL) {
+		return fmt.Errorf("faltó el enlace a %s", codeSigningPolicyURL)
+	}
 	return nil
 }
 

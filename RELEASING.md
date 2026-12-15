@@ -2,7 +2,9 @@
 
 > Documento para mantenedores y agentes. Desde `v0.2.0`, el código vive en `main` del repositorio público de GitHub y cada release se compila y publica como **GitHub Release** mediante **GitHub Actions** (`.github/workflows/release.yml`). La firma **Authenticode** con SignPath Foundation se incorpora en el Hito 5 (ver [`UPDATES.md`](UPDATES.md)).
 >
-> La rama huérfana `releases` de GitLab se conserva solo como archivo histórico de `v0.1.0`; no se usa para versiones nuevas.
+> La antigua rama huérfana `releases` de GitLab (archivo histórico de `v0.1.0`) fue eliminada.
+>
+> Sitio público (GitHub Pages, `main` → `/docs`): <https://bramarcor.github.io/Go2Drive/> · [Code signing policy](https://bramarcor.github.io/Go2Drive/code-signing.html) · [Privacidad](https://bramarcor.github.io/Go2Drive/privacy.html).
 
 ## 1. Modelo de publicación
 
@@ -56,6 +58,16 @@ Creá `release-notes/vX.Y.Z.md` en `main`. Ese archivo se usa como:
 - campo `notes` de `stable.json` (se muestra en la tarjeta **Actualizaciones**).
 
 Mientras SignPath no esté activo (Hito 4), las notas deben indicar que el binario no lleva firma Authenticode. Para `v0.2.0` también hay que aclarar que la actualización desde `v0.1.0` es manual, una sola vez.
+
+**Code signing policy obligatoria en las notas (requisito de SignPath Foundation):** la página del Release debe mostrar el término *Code signing policy* y la frase exigida. Agregá siempre al final de `release-notes/vX.Y.Z.md`:
+
+```markdown
+**Code signing policy:** Free code signing provided by SignPath.io, certificate by SignPath Foundation. Alcance, roles y verificación: https://bramarcor.github.io/Go2Drive/code-signing.html
+```
+
+`release:prepare` falla si las notas no contienen el término *Code signing policy*, la frase literal y el enlace a la política.
+
+Cuando SignPath esté activo, las notas deben indicar que el binario está firmado con Authenticode por SignPath Foundation y **no** incluir el aviso de "sin firma".
 
 ### 2.3. Commitear el bump y las notas
 
@@ -136,7 +148,13 @@ curl.exe -sSI https://github.com/Bramarcor/Go2Drive/releases/latest/download/sta
 # Hash local del binario descargado
 Get-FileHash .\go2drive-windows-amd64.exe -Algorithm SHA256
 Get-Content .\SHA256SUMS.txt
+
+# Firma Authenticode (cuando SignPath esté activo: Status Valid + timestamp)
+Get-AuthenticodeSignature .\go2drive-windows-amd64.exe |
+    Format-List Status, SignerCertificate, TimeStamperCertificate
 ```
+
+Comprobar también que `https://bramarcor.github.io/Go2Drive/` y sus páginas de descarga, Code signing policy y privacidad respondan por HTTPS.
 
 Validaciones del hito (completadas para `v0.2.0` y `v0.2.1`):
 
@@ -147,11 +165,19 @@ Validaciones del hito (completadas para `v0.2.0` y `v0.2.1`):
 
 ## 6. Firma Authenticode (Hito 5)
 
+Requisitos ya publicados para la postulación a SignPath Foundation:
+
+- Sitio GitHub Pages en `docs/` (Pages: `main` → `/docs`): home, página de descarga, **Code signing policy** y política de privacidad.
+- `CODE_SIGNING.md` y `PRIVACY.md` en la raíz del repo, enlazados desde `README.md` y desde el sitio.
+- Las páginas de release deben enlazar la Code signing policy (ver §2.2).
+
 Cuando SignPath Foundation apruebe el repositorio:
 
-- Agregar `SIGNPATH_API_TOKEN` / `SIGNPATH_ORGANIZATION_ID` en GitHub Secrets y el paso `signpath/github-action-submit-signing-request` en `.github/workflows/release.yml`.
-- El paso de firma debe ir **después** de compilar `go2drive.exe` y **antes** de copiarlo a `dist/release/`, calcular `SHA256SUMS.txt` y generar `stable.json`/`.sig`. Firmar modifica el `.exe` y cambia su SHA-256.
-- Verificar con `Get-AuthenticodeSignature .\go2drive-windows-amd64.exe` que el estado sea `Valid` y que tenga timestamp RFC 3161.
+- Configurar en SignPath el proyecto, la Artifact Configuration con restricciones de metadatos (`product-name="Go2Drive"`, `product-version="${version}"`), la signing policy `release-signing`, el conector GitHub y la GitHub App de SignPath.
+- Agregar `SIGNPATH_API_TOKEN` / `SIGNPATH_ORGANIZATION_ID` en GitHub Secrets y el paso `signpath/github-action-submit-signing-request` en `.github/workflows/release.yml`, subiendo antes el `.exe` sin firmar con `actions/upload-artifact` (`archive: false`).
+- El paso de firma debe ir **después** de compilar `go2drive.exe` y **antes** de copiarlo a `dist/release/`, calcular `SHA256SUMS.txt` y generar `stable.json`/`.sig`. Firmar modifica el `.exe` y cambia su SHA-256. El job espera la aprobación manual de la solicitud (timeout ampliado, p. ej. 1 h).
+- Verificar con `Get-AuthenticodeSignature .\go2drive-windows-amd64.exe` que el estado sea `Valid`, que el firmante sea SignPath Foundation y que tenga timestamp RFC 3161.
+- Actualizar el estado en `README.md`, `docs/*.html`, `CODE_SIGNING.md`, `SPEC.md`, `UPDATES.md` y `AGENTS.md` para reflejar la firma activa.
 - Probar descarga manual y auto-update en Windows 11 con **Smart App Control** activado sin bloqueos.
 
 ## 7. Reglas para agentes y mantenedores
