@@ -1,6 +1,6 @@
 # UPDATES.md — Sistema de actualizaciones de Go2Drive
 
-> **Estado:** núcleo del updater (Hito 2), integración Wails/UI/tray/E2E local (Hito 3), pipeline CI/artefactos firmados + releases `v0.2.0`/`v0.2.1` publicados y validados (Hito 4), sitio GitHub Pages + Code signing policy + política de privacidad publicados y formulario enviado a SignPath Foundation + integración de firma preparada en el workflow (apagada) (Hito 5) implementados; firma Authenticode pendiente de aprobación de SignPath Foundation. Este documento es la fuente de verdad para las próximas sesiones de trabajo.
+> **Estado:** núcleo del updater (Hito 2), integración Wails/UI/tray/E2E local (Hito 3), pipeline CI/artefactos firmados + releases `v0.2.0`/`v0.2.1` publicados y validados (Hito 4), sitio GitHub Pages + Code signing policy + política de privacidad publicados y formulario enviado a SignPath Foundation (2026-12-15) + integración de firma preparada en el workflow (apagada) (Hito 5) implementados; firma Authenticode pendiente de aprobación/respuesta de SignPath Foundation. Este documento es la fuente de verdad para las próximas sesiones de trabajo; al retomar, leer §13 → Hito 5 → «PENDIENTE al aprobar SignPath» y `.signpath/README.md`.
 > **Rama:** `main` · **Base:** `0.2.1` · **Actualizado:** 2026-12-15
 > **Alcance:** cómo una instalación existente detecta, descarga, verifica e instala un release nuevo sin reinstalar, sin UAC y sin tocar el registro.
 > **Estrategia acordada:** migrar el repositorio a **GitHub público**, usar **GitHub Releases** como canal de distribución/feed del updater y postular a **SignPath Foundation** (gratuito para proyectos Open Source) para firmar cada `.exe` automáticamente desde **GitHub Actions** (`windows-latest`).
@@ -486,8 +486,18 @@ El roadmap se divide en **5 hitos incrementales**, cada uno con alcance acotado 
 ### Hito 5 — Firma gratuita OSS con SignPath Foundation
 - [x] Crear sitio estático en `docs/` y habilitar GitHub Pages (`main` → `/docs`): home, descarga, Code signing policy y privacidad en `https://bramarcor.github.io/Go2Drive/`.
 - [x] Agregar `CODE_SIGNING.md` y `PRIVACY.md`, enlazarlos en `README.md` y exigir la línea *Code signing policy* en cada `release-notes/vX.Y.Z.md` (validado por `release:prepare`).
-- [x] Postular el repositorio público de GitHub en [signpath.org/apply](https://signpath.org/apply) con las URLs del sitio (home, descarga, code signing policy, privacidad) y descripción del proyecto.
-- [ ] Completar la ficha del repo en GitHub About (descripción, website y topics).
+- [x] Postular el repositorio público de GitHub en [signpath.org/apply](https://signpath.org/apply) con las URLs del sitio (home, descarga, code signing policy, privacidad) y descripción del proyecto. **Formulario enviado el 2026-12-15; esperando respuesta de SignPath por email.**
+- [x] Completar la ficha del repo en GitHub About: descripción, website (`https://bramarcor.github.io/Go2Drive/`) y topics (`desktop-app`, `go`, `google-docs`, `google-drive`, `oauth2`, `office`, `wails`, `windows`).
 - [x] Preparar `.signpath/artifact-configuration.xml` y los pasos condicionales de firma/verificación en `.github/workflows/release.yml` (apagados sin secretos).
-- [ ] Una vez aprobado: vincular el conector de SignPath en GitHub, configurar proyecto/Artifact Configuration/signing policy/usuario CI y agregar `SIGNPATH_API_TOKEN` / `SIGNPATH_ORGANIZATION_ID` en GitHub Secrets (ver `.signpath/README.md`).
-- [ ] **Validación:** con la firma activa, verificar `Get-AuthenticodeSignature .\go2drive-windows-amd64.exe` (`Valid` + timestamp) y probar descarga manual + auto-update en Windows 11 con **Smart App Control** activado sin bloqueos.
+
+#### PENDIENTE al aprobar SignPath (retomar desde acá en una sesión nueva)
+
+1. Leer `.signpath/README.md` (checklist completo) y `RELEASING.md` §6.
+2. Instalar la [SignPath GitHub App](https://github.com/apps/signpath) en el repo y vincular el conector `GitHub.com` al proyecto si SignPath lo indica.
+3. En SignPath: crear/verificar proyecto con slug `go2drive`, cargar `.signpath/artifact-configuration.xml` con slug `go2drive-release`, signing policy `release-signing` con aprobación manual (y `Allow self-approval` para el approver `Bramarcor` si corresponde), crear usuario CI *Submitter* con API token y anotar el Organization ID (GUID). Si algún slug difiere, definir las variables `SIGNPATH_PROJECT_SLUG`, `SIGNPATH_SIGNING_POLICY_SLUG` o `SIGNPATH_ARTIFACT_CONFIGURATION_SLUG` en GitHub.
+4. Cargar en GitHub Actions Secrets: `SIGNPATH_API_TOKEN` y `SIGNPATH_ORGANIZATION_ID`.
+5. Hacer una release nueva con bump de versión + `release-notes/vX.Y.Z.md` (con la línea *Code signing policy*) → `wails3 task release:prepare VERSION=X.Y.Z` → tag `vX.Y.Z` → push.
+6. Aprobar la solicitud de firma en SignPath (link en el run/email) dentro de la hora (timeout del job: 3600 s).
+7. Verificar el Draft: `Get-AuthenticodeSignature .\go2drive-windows-amd64.exe` → `Status: Valid`, firmante SignPath Foundation, `TimeStamperCertificate` presente; SHA-256 del binario firmado coincide con `SHA256SUMS.txt` y `stable.json`; `--version` correcto.
+8. Publicar el Draft manualmente y probar descarga manual + auto-update en Windows 11 con **Smart App Control** activo.
+9. Actualizar el estado de "pendiente de aprobación" a "firmado por SignPath Foundation" en `README.md`, `docs/*.html`, `CODE_SIGNING.md`, `SPEC.md`, `UPDATES.md`, `AGENTS.md`, `.signpath/README.md` y las notas de release.

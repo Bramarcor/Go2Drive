@@ -1,6 +1,9 @@
 # Firma de código con SignPath Foundation
 
-Integración preparada y **apagada hasta que SignPath Foundation apruebe el proyecto**.
+> **Estado:** formulario enviado a SignPath Foundation el 2026-12-15; respuesta pendiente por email.
+> Integración preparada y **apagada hasta que aprueben**.
+> Pendientes al aprobar: ver [`UPDATES.md`](../UPDATES.md) §13 → «PENDIENTE al aprobar SignPath».
+
 Mientras no estén cargados los secretos `SIGNPATH_API_TOKEN` y `SIGNPATH_ORGANIZATION_ID`,
 el workflow `.github/workflows/release.yml` compila y publica exactamente como antes (sin firma).
 Si se carga solo uno de los dos, el workflow falla para evitar publicar sin firma por descuido.
