@@ -306,8 +306,7 @@ La ventana se crea de forma diferida y los cambios se guardan solos ~300 ms desp
 * No vigila carpetas; la intercepción es por apertura o CLI.
 * El modo archivo único no usa historial ni deduplicación.
 * La UI está en español y no tiene i18n.
-* `build/config.yml` y `build/windows/info.json` conservan `companyName`, `productName` y `productIdentifier` (o equivalentes) de plantilla; la versión sí está fijada en `0.1.0`.
-* Sin licencia definida.
+* Sin instalador definitivo ni firma de código (SignPath); los metadatos de producto son `Bramarcor` / `Go2Drive` / `com.bramarcor.go2drive` y la licencia es MIT.
 
 ### 10.2. Próximos pasos
 

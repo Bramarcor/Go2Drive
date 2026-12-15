@@ -218,7 +218,7 @@ wails3 setup signing
 wails3 task windows:sign
 ```
 
-El instalador queda en `bin\go2drive-<arch>-installer.exe` y requiere `makensis`. Antes de publicarlo, revisá `companyName`, `productName` y `productIdentifier` en `build\config.yml` (siguen siendo de plantilla).
+El instalador queda en `bin\go2drive-<arch>-installer.exe` y requiere `makensis`. Los metadatos de producto (`Bramarcor`, `Go2Drive`, `com.bramarcor.go2drive`) están definidos en `build\config.yml`; si los cambiás, regenerá los assets con `wails3 task common:update:build-assets`.
 
 ### Compartir el `.exe`
 
@@ -371,9 +371,10 @@ Convenciones principales: Go sin CGO, errores con contexto, escritura atómica d
 | Hitos 1-4: esqueleto, IPC/tray, OAuth2/Drive, Windows/toasts, UI y desinstalación | ✅ Implementado |
 | Release `0.1.0` con build de producción | ✅ Implementado (build local verificado) |
 | Canal de actualizaciones (feed firmado y swap in-place) | 📝 Diseñado, pendiente de implementación ([`UPDATES.md`](UPDATES.md)) |
-| Migración a GitHub público, metadatos definitivos y firma OSS (SignPath) | 🚧 Planificado ([`UPDATES.md`](UPDATES.md)) |
+| GitHub público, licencia MIT y metadatos definitivos | ✅ Implementado |
+| Firma OSS (SignPath) y pipeline de releases en GitHub Actions | 🚧 Planificado ([`UPDATES.md`](UPDATES.md)) |
 
-Limitaciones: solo Windows, una cuenta a la vez, cola en memoria, sin vigilancia de carpetas, sin historial en la UI, UI solo en español y metadatos de producto aún de plantilla.
+Limitaciones: solo Windows, una cuenta a la vez, cola en memoria, sin vigilancia de carpetas, sin historial en la UI y UI solo en español.
 
 Próximos pasos: persistir la cola, múltiples cuentas, vigilancia de carpetas, historial en la UI, firma de código, canal de actualización (ver [`UPDATES.md`](UPDATES.md)) e i18n.
 
@@ -392,4 +393,4 @@ El trabajo asistido por IA se realizó con el modelo **DeepSeek V4.1 Flash 1017*
 ---
 
 **Documentación:** [`SPEC.md`](SPEC.md) (especificación técnica) · [`AGENTS.md`](AGENTS.md) (reglas de desarrollo) · [`RELEASING.md`](RELEASING.md) (proceso de release) · [`UPDATES.md`](UPDATES.md) (sistema de actualizaciones).
-**Licencia:** sin licencia definida; contactá al autor antes de redistribuir.
+**Licencia:** [MIT](LICENSE) © 2026 Bramarcor.

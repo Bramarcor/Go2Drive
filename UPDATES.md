@@ -391,11 +391,12 @@ El roadmap se divide en **5 hitos incrementales**, cada uno con alcance acotado 
 ## 13. Checklist por hitos para retomar en próximas sesiones
 
 ### Hito 1 — Migración a GitHub y preparación Open Source
-- [ ] Auditar historial Git para confirmar que no existan `.env`, `token.json` ni secretos en commits pasados.
-- [ ] Agregar archivo `LICENSE` en la raíz (licencia aprobada por OSI).
-- [ ] Reemplazar metadatos de plantilla (`My Company` / `My Product`) en `build/config.yml` y `build/windows/info.json`.
-- [ ] Crear el repositorio público en GitHub, subir `main` y configurar secretos (`GO2DRIVE_CLIENT_ID`, `GO2DRIVE_CLIENT_SECRET`).
-- [ ] **Validación:** `go vet ./...`, `go test ./...`, `wails3 task build` y verificar metadatos reales en el `.exe`.
+- [x] Auditar historial Git para confirmar que no existan `.env`, `token.json` ni secretos en commits pasados.
+- [x] Agregar archivo `LICENSE` en la raíz (MIT, © 2026 Bramarcor).
+- [x] Reemplazar metadatos de plantilla (`My Company` / `My Product`) en `build/config.yml`, `build/windows/info.json` y assets de todas las plataformas (`Bramarcor` / `Go2Drive` / `com.bramarcor.go2drive`).
+- [x] Crear el repositorio público en GitHub (`https://github.com/Bramarcor/Go2Drive`) y subir `main`.
+- [ ] Configurar secretos (`GO2DRIVE_CLIENT_ID`, `GO2DRIVE_CLIENT_SECRET`) en GitHub Actions.
+- [x] **Validación:** `go vet ./...`, `go test ./...`, `wails3 task build` y verificar metadatos reales en el `.exe`.
 
 ### Hito 2 — Núcleo del updater, config y fast-path CLI
 - [ ] Confirmar las 2 decisiones pendientes de la §11 (UX de instalación y provider con manifest completo).
