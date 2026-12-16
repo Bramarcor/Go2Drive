@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Descargar Go2Drive — Windows 10/11</title>
-    <meta name="description" content="Descargá Go2Drive para Windows 10/11: ejecutable portable, requisitos y verificación de integridad con SHA-256.">
+    <meta name="description" content="Descargá Go2Drive para Windows 10/11: un único archivo portable, sin instalador y sin permisos de administrador.">
     <link rel="icon" type="image/svg+xml" href="assets/appicon.svg">
     <link rel="stylesheet" href="assets/style.css">
 </head>
@@ -17,9 +17,9 @@
         </a>
         <nav class="site-nav" aria-label="Navegación principal">
             <a href="index.html">Inicio</a>
+            <a href="guia.html">Guía</a>
             <a href="download.html" aria-current="page">Descargar</a>
             <a href="privacy.html">Privacidad</a>
-            <a href="https://github.com/Bramarcor/Go2Drive" rel="noopener">GitHub</a>
         </nav>
     </div>
 </header>
@@ -28,8 +28,8 @@
     <div class="wrap page-narrow">
         <h1>Descargar Go2Drive</h1>
         <p class="lead">
-            Un único ejecutable portable para Windows 10/11. No requiere instalador ni permisos de
-            administrador: guardalo donde quieras y ejecutalo.
+            Un único archivo para Windows 10/11. No hace falta instalar nada ni pedir permisos de
+            administrador: descargalo, guardalo en la carpeta que quieras y ejecutalo.
         </p>
 
         <div class="hero-actions">
@@ -37,77 +37,78 @@
                 Descargar go2drive-windows-amd64.exe
             </a>
             <a class="btn" href="https://github.com/Bramarcor/Go2Drive/releases/latest" rel="noopener">
-                Ver última release en GitHub
+                Ver todas las versiones
             </a>
         </div>
         <p class="small muted">
-            El enlace de descarga directa siempre apunta a la release estable más reciente.
+            El botón de descarga siempre lleva a la versión estable más reciente.
+        </p>
+
+        <h2>Dónde guardarlo</h2>
+        <p>
+            Go2Drive no se instala: el <code>.exe</code> queda donde lo pongas. Elegí una carpeta fija
+            (por ejemplo <code>Documentos\Go2Drive</code>) y no lo muevas ni lo borres mientras lo uses,
+            porque los accesos de Windows y las actualizaciones apuntan a esa ubicación. Evitá
+            <code>Archivos de programa</code> y <code>Descargas</code>. Si lo movés, ejecutalo una vez
+            desde la nueva carpeta.
         </p>
 
         <h2>Requisitos</h2>
         <ul>
-            <li>Windows 10 u 11 (x64).</li>
-            <li>WebView2 Runtime (incluido en Windows 11 y en instalaciones actualizadas de Windows 10).</li>
+            <li>Windows 10 u 11 de 64 bits.</li>
+            <li>WebView2 Runtime (ya viene incluido en Windows 11 y en instalaciones actualizadas de Windows 10).</li>
             <li>Conexión a internet y una cuenta de Google con acceso a Google Drive.</li>
         </ul>
 
-        <h2>Primeros pasos</h2>
+        <h2>Cómo instalarlo</h2>
         <ol>
-            <li>Ejecutá <code>go2drive-windows-amd64.exe</code>.</li>
-            <li>Se crea <code>%LOCALAPPDATA%\Go2Drive\</code> y se abre el navegador para vincular tu cuenta de Google.</li>
-            <li>Autorizá el permiso <code>drive.file</code>; al terminar, Go2Drive queda en la bandeja del sistema.</li>
-            <li>Abrí un documento local con clic derecho → «Abrir con Go2Drive», «Enviar a», arrastrándolo o por línea de comandos.</li>
+            <li>Descargá <code>go2drive-windows-amd64.exe</code> y guardalo en una carpeta cómoda (por ejemplo, Documentos).</li>
+            <li>Hacé doble clic para ejecutarlo. Si Windows muestra un aviso de seguridad, tocá <strong>Más información</strong> y después <strong>Ejecutar de todos modos</strong>.</li>
+            <li>Se abre tu navegador para vincular tu cuenta de Google. Autorizá el permiso cuando te lo pida.</li>
+            <li>Listo: Go2Drive queda en la bandeja del sistema, junto al reloj. Para abrir un documento, hacé clic derecho → <strong>Abrir con Go2Drive</strong>.</li>
         </ol>
 
-        <h2>Archivos de cada release</h2>
-        <table>
-            <thead>
-                <tr><th>Archivo</th><th>Descripción</th></tr>
-            </thead>
-            <tbody>
-                <tr>
-                    <td><a href="https://github.com/Bramarcor/Go2Drive/releases/latest/download/go2drive-windows-amd64.exe" rel="noopener"><code>go2drive-windows-amd64.exe</code></a></td>
-                    <td>Ejecutable portable oficial.</td>
-                </tr>
-                <tr>
-                    <td><a href="https://github.com/Bramarcor/Go2Drive/releases/latest/download/SHA256SUMS.txt" rel="noopener"><code>SHA256SUMS.txt</code></a></td>
-                    <td>Hash SHA-256 del ejecutable de la release.</td>
-                </tr>
-                <tr>
-                    <td><a href="https://github.com/Bramarcor/Go2Drive/releases/latest/download/stable.json" rel="noopener"><code>stable.json</code></a> + <code>.sig</code></td>
-                    <td>Manifest de actualizaciones firmado con Ed25519 (lo consume el updater integrado).</td>
-                </tr>
-            </tbody>
-        </table>
-
-        <h2>Verificar la descarga</h2>
-        <p class="small muted">
-            Reemplazá la ruta por la ubicación donde guardaste el archivo. El hash calculado debe
-            coincidir con <code>SHA256SUMS.txt</code> y con el campo <code>digest</code> de
-            <code>stable.json</code>.
-        </p>
-<pre><code>Get-FileHash .\go2drive-windows-amd64.exe -Algorithm SHA256
-Get-Content .\SHA256SUMS.txt</code></pre>
         <div class="note">
             <p>
-                <strong>Firma de código:</strong> las releases oficiales se distribuyen sin firma
-                Authenticode, por lo que SmartScreen o Smart App Control pueden mostrar advertencias.
-                La integridad del ejecutable se verifica con su hash SHA-256 y el manifest de
-                actualizaciones está firmado con Ed25519 (verificado por el updater integrado).
+                <strong>¿Por qué aparece un aviso de Windows?</strong> Go2Drive es gratuito y no tiene
+                la firma de código paga de Microsoft, así que Windows puede mostrar una advertencia
+                la primera vez que lo abrís. Es normal en aplicaciones de código abierto: el archivo
+                es seguro si lo descargaste desde este sitio o desde las versiones oficiales del
+                repositorio.
             </p>
         </div>
 
+        <p>
+            ¿Querés ver el paso a paso completo, las opciones de configuración o cómo desinstalarlo?
+            Todo está en la <a href="guia.html">Guía de uso</a>.
+        </p>
+
         <h2>Actualizaciones</h2>
         <p>
-            Go2Drive se actualiza solo: consulta el feed <code>stable.json</code>, verifica la firma
-            Ed25519 del manifest y el SHA-256 del ejecutable, y te pide confirmación antes de
-            descargar y reiniciar. La descarga y la instalación siempre las inicia el usuario desde
-            la tarjeta <strong>Actualizaciones</strong>.
+            Go2Drive revisa cada tantas horas si hay una versión nueva y te avisa con una notificación.
+            Nunca descarga ni instala nada por su cuenta: cuando quieras actualizar, abrí la
+            configuración, entrá en <strong>Sistema, extensiones y navegador</strong> y usá la tarjeta
+            <strong>Actualizaciones</strong> para descargar y reiniciar.
+        </p>
+
+        <h2>Cómo desinstalarlo</h2>
+        <p>
+            Go2Drive no se instala en el sistema: para quitarlo, abrí una terminal en la carpeta donde
+            está el archivo y ejecutá <code>go2drive.exe --uninstall</code>, o usá el botón
+            <strong>Restablecer y eliminar integración con Windows</strong> desde la configuración.
+            Se quitan los accesos de Windows y, si querés, tus datos locales; tus archivos en Google
+            Drive no se tocan. Después podés borrar el archivo <code>.exe</code>.
+        </p>
+
+        <h2>¿Sos desarrollador?</h2>
+        <p class="small muted">
+            El código fuente, las instrucciones para compilar y la documentación técnica están en el
+            <a href="https://github.com/Bramarcor/Go2Drive" rel="noopener">repositorio de GitHub</a>.
         </p>
 
         <h2>Licencia</h2>
         <p>
-            Go2Drive se distribuye bajo licencia
+            Go2Drive es software libre bajo licencia
             <a href="https://github.com/Bramarcor/Go2Drive/blob/main/LICENSE" rel="noopener">MIT</a>.
             © 2026 Bramarcor.
         </p>
@@ -118,8 +119,10 @@ Get-Content .\SHA256SUMS.txt</code></pre>
     <div class="wrap">
         <span>Go2Drive · MIT License · © 2026 Bramarcor</span>
         <nav aria-label="Enlaces del pie">
-            <a href="index.html">Inicio</a>
+            <a href="guia.html">Guía</a>
+            <a href="download.html">Descargar</a>
             <a href="privacy.html">Privacidad</a>
+            <a href="https://github.com/Bramarcor/Go2Drive" rel="noopener">GitHub</a>
             <a href="https://github.com/Bramarcor/Go2Drive/issues" rel="noopener">Soporte</a>
         </nav>
     </div>

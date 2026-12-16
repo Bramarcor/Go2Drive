@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Guía de uso — Go2Drive</title>
+    <meta name="description" content="Aprendé a usar Go2Drive paso a paso: primer arranque, cómo abrir documentos, configuración, actualizaciones y desinstalación.">
+    <link rel="icon" type="image/svg+xml" href="assets/appicon.svg">
+    <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<header class="site-header">
+    <div class="wrap">
+        <a class="brand" href="index.html">
+            <img src="assets/appicon.svg" alt="">
+            Go2Drive
+        </a>
+        <nav class="site-nav" aria-label="Navegación principal">
+            <a href="index.html">Inicio</a>
+            <a href="guia.html" aria-current="page">Guía</a>
+            <a href="download.html">Descargar</a>
+            <a href="privacy.html">Privacidad</a>
+        </nav>
+    </div>
+</header>
+
+<main>
+    <div class="wrap page-narrow">
+        <h1>Guía de uso</h1>
+        <p class="lead">
+            Todo lo que necesitás para usar Go2Drive: desde la primera vez hasta cómo quitarlo de tu
+            computadora. Para instalarlo, seguí primero los pasos de <a href="download.html">Descargar</a>.
+        </p>
+
+        <h2>Primer arranque</h2>
+        <ol>
+            <li>Hacé doble clic en <code>go2drive.exe</code>. La primera vez Windows puede mostrar un aviso de seguridad: tocá <strong>Más información</strong> y <strong>Ejecutar de todos modos</strong>.</li>
+            <li>Se abre tu navegador para vincular tu cuenta de Google. Iniciá sesión y aceptá el permiso para que Go2Drive pueda guardar los archivos que vos elijas en tu Drive.</li>
+            <li>Al terminar, la página muestra «Go2Drive vinculado correctamente».</li>
+            <li>El icono de Go2Drive queda en la bandeja del sistema, cerca del reloj. Si cerraste la ventana de configuración, Go2Drive sigue funcionando en segundo plano.</li>
+        </ol>
+
+        <h2>Dónde guardar el archivo</h2>
+        <p>
+            Go2Drive no se instala: es un único <code>.exe</code> que queda donde lo pongas. Guardalo en
+            una carpeta fija tuya (por ejemplo <code>Documentos\Go2Drive</code>) y no lo muevas ni lo
+            borres mientras lo uses: los accesos de Windows (menú contextual, «Enviar a», inicio
+            automático) apuntan a esa ubicación y las actualizaciones se aplican ahí mismo.
+        </p>
+        <ul>
+            <li>Evitá <code>Program Files</code> (haría falta permiso de administrador) y <code>Descargas</code> (se puede borrar en una limpieza).</li>
+            <li>Si lo movés de carpeta, ejecutalo una vez desde la nueva ubicación para que se actualicen los accesos.</li>
+            <li>Si borrás el archivo, Go2Drive deja de funcionar y los accesos quedan inservibles; tus preferencias e historial quedan guardados aparte y podés volver a descargar el archivo cuando quieras.</li>
+        </ul>
+        <p class="small muted">
+            Para eliminarlo definitivamente, primero hacé los pasos de <a href="#desinstalar">Cómo desinstalarlo</a> y después borrá el <code>.exe</code>.
+        </p>
+
+        <h2>Formas de abrir un documento</h2>
+        <table>
+            <thead>
+                <tr><th>Forma</th><th>Cómo</th></tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td>Menú contextual</td>
+                    <td>Clic derecho sobre el archivo → <strong>Abrir con Go2Drive</strong>.</td>
+                </tr>
+                <tr>
+                    <td>Enviar a</td>
+                    <td>Clic derecho → <strong>Enviar a</strong> → <strong>Abrir con Go2Drive</strong>.</td>
+                </tr>
+                <tr>
+                    <td>Arrastrar</td>
+                    <td>Arrastrá el archivo sobre el <code>.exe</code> de Go2Drive.</td>
+                </tr>
+                <tr>
+                    <td>Programa predeterminado</td>
+                    <td>Doble clic sobre el archivo. Requiere configurarlo antes como programa predeterminado desde la configuración.</td>
+                </tr>
+            </tbody>
+        </table>
+        <p class="small muted">
+            Si el archivo es nuevo o cambió, Go2Drive lo sube a Drive y lo abre en Google Docs, Sheets o
+            Slides. Si no cambió desde la última vez, abre directamente la copia que ya estaba en Drive.
+        </p>
+
+        <h2>La bandeja del sistema</h2>
+        <table>
+            <thead>
+                <tr><th>Acción</th><th>Qué hace</th></tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td>Clic en el icono de Go2Drive</td>
+                    <td>Abre o trae al frente la ventana de configuración.</td>
+                </tr>
+                <tr>
+                    <td>Abrir configuración</td>
+                    <td>Misma acción que el clic en el icono.</td>
+                </tr>
+                <tr>
+                    <td>Actualizar</td>
+                    <td>Solo aparece cuando hay una versión nueva; te lleva a la tarjeta de actualizaciones.</td>
+                </tr>
+                <tr>
+                    <td>Últimos archivos</td>
+                    <td>Muestra los 5 documentos recientes; al elegir uno, abre su enlace en Drive.</td>
+                </tr>
+                <tr>
+                    <td>Pausar interceptación</td>
+                    <td>Deja de interceptar documentos hasta que lo vuelvas a activar. Se reinicia al cerrar la app.</td>
+                </tr>
+                <tr>
+                    <td>Salir</td>
+                    <td>Cierra Go2Drive por completo.</td>
+                </tr>
+            </tbody>
+        </table>
+
+        <h2>La ventana de configuración</h2>
+        <p>
+            Los cambios se guardan solos unos instantes después de que los hacés. La ventana tiene
+            cuatro pestañas:
+        </p>
+
+        <h3>Cuenta</h3>
+        <ul>
+            <li><strong>Vincular cuenta</strong>, <strong>Cambiar cuenta</strong> o <strong>Cerrar sesión</strong> (revoca el acceso de Go2Drive a tu cuenta).</li>
+            <li><strong>Pausar interceptación</strong>: suspende temporalmente la apertura automática de documentos.</li>
+        </ul>
+
+        <h3>Destino en Drive</h3>
+        <ul>
+            <li><strong>Nombre de la carpeta raíz</strong>: la carpeta de Google Drive donde se guardan los documentos. Si no existe, se crea sola.</li>
+            <li><strong>Organizar en subcarpetas por fecha</strong>: agrupa los archivos por día, semana o mes (por ejemplo <code>2026-11-27</code>, <code>2026-W48</code> o <code>2026-11</code>).</li>
+        </ul>
+
+        <h3>Comportamiento y formatos</h3>
+        <ul>
+            <li><strong>Mantener un solo archivo en Drive</strong>: guarda cada documento en una subcarpeta aparte y manda el anterior a la papelera de Drive. Útil si solo querés tener abierto el último documento. No se puede subir más de un archivo a la vez en este modo.</li>
+            <li><strong>Formato de subida</strong>: mantener el formato original (por defecto) o convertir siempre a formato Google.</li>
+            <li><strong>Convertir automáticamente formatos antiguos</strong>: convierte <code>.doc</code>, <code>.xls</code> y <code>.ppt</code> cuando hace falta.</li>
+            <li><strong>Al reabrir un archivo modificado</strong>: crear una copia nueva en Drive (por defecto) o sobrescribir la existente manteniendo el mismo enlace.</li>
+            <li><strong>Copiar enlace al portapapeles</strong>: copia el enlace de Drive del documento cada vez que se abre.</li>
+            <li><strong>Mover archivo local a la Papelera</strong>: envía el archivo original a la Papelera de Windows después de subirlo.</li>
+        </ul>
+
+        <h3>Sistema, extensiones y navegador</h3>
+        <ul>
+            <li><strong>Navegador y perfil</strong>: con qué navegador (Chrome, Edge, Brave o el predeterminado) se abren los documentos.</li>
+            <li><strong>Iniciar con Windows</strong>: Go2Drive arranca solo y minimizado en la bandeja.</li>
+            <li><strong>Menú contextual</strong> y <strong>Agregar a «Enviar a»</strong>: agregan los accesos para abrir documentos.</li>
+            <li><strong>Configurar como programa predeterminado</strong>: abre la pantalla de Windows para que elijas Go2Drive como programa para documentos.</li>
+            <li><strong>Extensiones habilitadas</strong>: qué tipos de archivo intercepta Go2Drive.</li>
+            <li><strong>Mantenimiento</strong>: limpiar el historial local, abrir la carpeta de datos y restablecer la integración con Windows.</li>
+            <li><strong>Actualizaciones</strong>: buscar, descargar e instalar versiones nuevas (ver más abajo).</li>
+        </ul>
+
+        <h2>Actualizaciones</h2>
+        <p>
+            Go2Drive revisa cada pocas horas si hay una versión nueva y te avisa con una notificación,
+            sin descargar nada por su cuenta. Cuando decidas actualizar:
+        </p>
+        <ol>
+            <li>Abrí la configuración y entrá en <strong>Sistema, extensiones y navegador</strong>.</li>
+            <li>En la tarjeta <strong>Actualizaciones</strong>, tocá <strong>Buscar actualizaciones</strong> (o esperá el aviso automático).</li>
+            <li>Si hay una versión nueva, tocá <strong>Descargar</strong> y después <strong>Reiniciar y actualizar</strong>. Go2Drive se reinicia solo conservando tu configuración y tu sesión.</li>
+        </ol>
+        <p class="small muted">
+            Si preferís que no revise automáticamente, desactivá <strong>Buscar actualizaciones automáticamente</strong>
+            en la misma tarjeta.
+        </p>
+
+        <h2>Si algo no funciona</h2>
+        <table>
+            <thead>
+                <tr><th>Situación</th><th>Qué hacer</th></tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td>Windows muestra un aviso al abrirlo</td>
+                    <td>Es normal: la app no tiene firma de código paga. Tocá <strong>Más información</strong> → <strong>Ejecutar de todos modos</strong>.</td>
+                </tr>
+                <tr>
+                    <td>No aparece «Abrir con Go2Drive»</td>
+                    <td>Revisá que la extensión esté habilitada y que el menú contextual esté activo en la configuración. Guardá y reiniciá el Explorador de Windows.</td>
+                </tr>
+                <tr>
+                    <td>No sube un archivo</td>
+                    <td>Puede ser un archivo vacío, temporal (empieza con <code>~$</code>) o bloqueado por otro programa o antivirus.</td>
+                </tr>
+                <tr>
+                    <td>Se duplica al reabrir un archivo modificado</td>
+                    <td>Es el comportamiento por defecto. En <strong>Comportamiento y formatos</strong> elegí <strong>Sobrescribir archivo en Drive</strong>.</td>
+                </tr>
+                <tr>
+                    <td>No aparecen las notificaciones</td>
+                    <td>Revisá que las notificaciones de Windows estén activas y que «No molestar» no esté encendido.</td>
+                </tr>
+                <tr>
+                    <td>La sesión de Google caducó</td>
+                    <td>Abrí la configuración → <strong>Cuenta</strong> → <strong>Vincular cuenta</strong> y volvé a iniciar sesión.</td>
+                </tr>
+                <tr>
+                    <td>Quiero empezar de cero</td>
+                    <td>En <strong>Sistema, extensiones y navegador</strong> tocá <strong>Limpiar historial local</strong>, o <strong>Restablecer y eliminar integración con Windows</strong> para quitar todo.</td>
+                </tr>
+            </tbody>
+        </table>
+        <p class="small muted">
+            Si el problema sigue, podés abrir un
+            <a href="https://github.com/Bramarcor/Go2Drive/issues" rel="noopener">reporte en GitHub</a>.
+        </p>
+
+        <h2 id="desinstalar">Cómo desinstalarlo</h2>
+        <p>Go2Drive no se instala en el sistema, así que quitarlo es simple:</p>
+        <ol>
+            <li>Abrí la configuración → <strong>Sistema, extensiones y navegador</strong> → <strong>Restablecer y eliminar integración con Windows</strong>.</li>
+            <li>Elegí si querés borrar también tus datos locales (configuración, historial y sesión). Si no los borrás, podés volver a vincular tu cuenta más adelante.</li>
+            <li>Si Go2Drive sigue abierto, salí desde la bandeja del sistema.</li>
+            <li>Borrá el archivo <code>go2drive.exe</code>.</li>
+        </ol>
+        <p class="small muted">
+            Para quitar todo sin abrir la configuración, ejecutá <code>go2drive.exe --uninstall</code> desde una
+            terminal en la carpeta del archivo. Tus documentos en Google Drive no se borran.
+        </p>
+    </div>
+</main>
+
+<footer class="site-footer">
+    <div class="wrap">
+        <span>Go2Drive · MIT License · © 2026 Bramarcor</span>
+        <nav aria-label="Enlaces del pie">
+            <a href="guia.html">Guía</a>
+            <a href="download.html">Descargar</a>
+            <a href="privacy.html">Privacidad</a>
+            <a href="https://github.com/Bramarcor/Go2Drive" rel="noopener">GitHub</a>
+            <a href="https://github.com/Bramarcor/Go2Drive/issues" rel="noopener">Soporte</a>
+        </nav>
+    </div>
+</footer>
+</body>
+</html>

@@ -45,7 +45,7 @@ Verificar:
 
 ```powershell
 wails3 task version:check
-wails3 task version:check VERSION=0.2.0
+wails3 task version:check VERSION=X.Y.Z
 ```
 
 Para una versión nueva, además, incrementá manualmente `versionCode` en `build/android/app/build.gradle`.
@@ -85,7 +85,7 @@ Ejecutar desde la raíz de `main`, con el worktree limpio:
 # En Windows, si wails3 task falla con uname/tail not found:
 $env:PATH = "C:\Program Files\Git\usr\bin;$env:PATH"
 
-wails3 task release:prepare VERSION=0.2.0
+wails3 task release:prepare VERSION=X.Y.Z
 ```
 
 La tarea **no crea commits, tags ni publica**. Verifica en orden:
@@ -140,7 +140,7 @@ Get-FileHash .\go2drive-windows-amd64.exe -Algorithm SHA256
 Get-Content .\SHA256SUMS.txt
 ```
 
-Comprobar también que `https://bramarcor.github.io/Go2Drive/`, su página de descarga y la de privacidad respondan por HTTPS.
+Comprobar también que `https://bramarcor.github.io/Go2Drive/` y sus páginas de guía, descarga y privacidad respondan por HTTPS.
 
 Validaciones del hito (completadas para `v0.2.0` y `v0.2.1`):
 
@@ -149,16 +149,35 @@ Validaciones del hito (completadas para `v0.2.0` y `v0.2.1`):
 - `v0.2.1` queda publicada como `latest`; no se borra después de la prueba.
 - Evidencia registrada en [`UPDATES.md`](UPDATES.md) §13 (hashes, descarga anónima `200 OK`, firma Ed25519 y swap/relanzamiento real `0.2.0 → 0.2.1`).
 
-## 6. Firma de código
+## 6. Firma de código e instalador (opcional)
 
 Los binarios se publican **sin firma Authenticode** (no hay certificado de firma de código). Por eso SmartScreen o Smart App Control pueden mostrar advertencias, y las notas de release pueden aclararlo. La integridad se protege con:
 
 - `SHA256SUMS.txt` y el campo `digest` de `stable.json` (SHA-256 del `.exe`), y
 - la firma Ed25519 de `stable.json` (`stable.json.sig`) verificada por el updater con la clave pública embebida.
 
-No hay pasos de firma de código en el workflow de release.
+No hay pasos de firma de código en el workflow de release. Los builds locales (`wails3 task build`, `release:prepare`) tampoco se firman.
 
-## 7. Reglas para agentes y mantenedores
+### 6.1. Instalador NSIS/MSIX (opcional)
+
+```powershell
+wails3 task windows:package INSTALL_SCOPE=user   # NSIS por usuario, sin UAC
+wails3 task windows:package INSTALL_SCOPE=machine
+wails3 setup signing
+wails3 task windows:sign
+```
+
+- El instalador queda en `bin\go2drive-<arch>-installer.exe` y requiere `makensis` instalado.
+- Los metadatos de producto (`Bramarcor`, `Go2Drive`, `com.bramarcor.go2drive`) están definidos en `build\config.yml`; si los cambiás, regenerá los assets con `wails3 task common:update:build-assets`.
+- El instalador es opcional: la distribución oficial es el `.exe` portable sin instalador.
+
+## 7. Compartir el binario
+
+- El binario lleva las credenciales de la **aplicación** (cliente OAuth), no tu cuenta. Cada usuario inicia sesión con su propia cuenta y genera su propio `token.json`; tu Drive no es accesible para él.
+- Con la app OAuth en **Production** puede usarla cualquier cuenta; en **Testing**, solo los usuarios de prueba y con re-login semanal. Todos los usuarios comparten la cuota del proyecto OAuth.
+- Las releases oficiales no llevan firma Authenticode: SmartScreen o Smart App Control pueden mostrar advertencias. La integridad se verifica con el SHA-256 publicado en `SHA256SUMS.txt` y el campo `digest` de `stable.json`; el manifest de actualizaciones está firmado con Ed25519.
+
+## 8. Reglas para agentes y mantenedores
 
 - **No** commitear `bin/`, `dist/`, `.env`, `token.json`, `node_modules` ni claves privadas.
 - **No** commitear `UPDATER_ED25519_KEY`; la privada vive solo en GitHub Secrets / gestor de secretos. La pública vive en `internal/update/pubkey.go`.
@@ -169,7 +188,7 @@ No hay pasos de firma de código en el workflow de release.
 - El canal del updater es `stable`; no agregar `beta` sin actualizar el diseño de [`UPDATES.md`](UPDATES.md).
 - El binario `0.1.0` no incluye updater: la primera actualización a `0.2.0` se instala manualmente, una sola vez.
 
-## 8. Problemas comunes
+## 9. Problemas comunes
 
 | Síntoma | Solución |
 | --- | --- |

@@ -17,9 +17,9 @@
         </a>
         <nav class="site-nav" aria-label="Navegación principal">
             <a href="index.html" aria-current="page">Inicio</a>
+            <a href="guia.html">Guía</a>
             <a href="download.html">Descargar</a>
             <a href="privacy.html">Privacidad</a>
-            <a href="https://github.com/Bramarcor/Go2Drive" rel="noopener">GitHub</a>
         </nav>
     </div>
 </header>
@@ -32,15 +32,15 @@
                 <p class="lead">
                     Abrí un <code>.docx</code> desde el Explorador de Windows y abrilo en
                     <strong>Google Docs</strong>, sin subirlo a mano. Go2Drive es una aplicación
-                    residente para Windows 10/11 que sube tus documentos a una carpeta organizada
-                    de Google Drive y los abre en el navegador.
+                    para Windows 10/11 que sube tus documentos a una carpeta organizada de
+                    Google Drive y los abre en tu navegador.
                 </p>
                 <div class="hero-actions">
                     <a class="btn btn-primary" href="download.html">Descargar para Windows</a>
-                    <a class="btn" href="https://github.com/Bramarcor/Go2Drive" rel="noopener">Ver código en GitHub</a>
+                    <a class="btn" href="guia.html">Ver cómo se usa</a>
                 </div>
                 <p class="small muted" style="margin-top: 1rem;">
-                    Licencia MIT · Un solo ejecutable portable (~26 MB) · Sin instalador obligatorio ni permisos de administrador
+                    Gratis y de código abierto · Un único archivo, sin instalador · No pide permisos de administrador
                 </p>
             </div>
             <img class="hero-icon" src="assets/appicon.svg" alt="Icono de Go2Drive">
@@ -51,27 +51,27 @@
             <div class="grid">
                 <article class="card">
                     <h3>Subida automática</h3>
-                    <p>Detecta el archivo que abrís desde el Explorador, el menú contextual, «Enviar a» o la línea de comandos, lo sube a Drive y lo abre en Google Docs, Sheets o Slides.</p>
+                    <p>Detecta el documento que abrís desde el Explorador, el menú contextual o «Enviar a», lo sube a tu Drive y lo abre en Google Docs, Sheets o Slides.</p>
                 </article>
                 <article class="card">
-                    <h3>Sin duplicados</h3>
-                    <p>Calcula el SHA-256 de cada archivo y lo guarda en una caché SQLite local: si no cambió, abre la copia existente sin volver a subirlo.</p>
+                    <h3>Sin subidas repetidas</h3>
+                    <p>Si el archivo no cambió desde la última vez, abre la copia que ya está en Drive sin volver a subirlo.</p>
                 </article>
                 <article class="card">
                     <h3>Bandeja del sistema</h3>
-                    <p>Vive en el system tray, muestra los últimos 5 archivos, permite pausar la interceptación y notifica con acciones nativas de Windows.</p>
+                    <p>Queda en segundo plano junto al reloj, muestra tus últimos 5 archivos, permite pausar la interceptación y avisa con notificaciones de Windows.</p>
                 </article>
                 <article class="card">
-                    <h3>Integración real con Windows</h3>
-                    <p>Inicio automático, menú contextual, «Enviar a», asociaciones de archivo en HKCU y notificaciones con AUMID propio. Todo bajo tu usuario, sin UAC.</p>
+                    <h3>Integrada con Windows</h3>
+                    <p>Se inicia solo con Windows, agrega «Abrir con Go2Drive» al menú contextual y «Enviar a», y funciona sin permisos de administrador.</p>
                 </article>
                 <article class="card">
-                    <h3>Carpetas organizadas</h3>
-                    <p>Subcarpetas por fecha opcionales (<code>YYYY-MM-DD</code>, <code>YYYY-Www</code>, <code>YYYY-MM</code>) creadas una sola vez aunque lleguen varios archivos a la vez.</p>
+                    <h3>Carpetas ordenadas</h3>
+                    <p>Opcionalmente agrupa los documentos en subcarpetas por día, semana o mes dentro de tu carpeta de Drive.</p>
                 </article>
                 <article class="card">
-                    <h3>Actualizaciones firmadas</h3>
-                    <p>El updater integrado consulta un manifest firmado con Ed25519, verifica el SHA-256 del binario y lo reemplaza en su ruta actual sin reinstalar.</p>
+                    <h3>Se actualiza sola</h3>
+                    <p>Consulta si hay versiones nuevas y te avisa. La descarga y el reinicio siempre los decidís vos desde la configuración.</p>
                 </article>
             </div>
         </section>
@@ -79,11 +79,10 @@
         <section>
             <h2>Cómo funciona</h2>
             <ol>
-                <li>Abrís un documento local desde el Explorador, el menú contextual, «Enviar a» o la línea de comandos.</li>
-                <li>El mismo <code>.exe</code> arranca en modo disparador, envía la ruta al daemon por un Named Pipe y termina en milisegundos.</li>
-                <li>El daemon abre el archivo, responde el ACK, calcula su SHA-256 y consulta la caché local.</li>
-                <li>Si el archivo es nuevo o cambió, lo sube a Google Drive; si no, abre la copia existente.</li>
-                <li>El navegador abre el documento con el perfil elegido y, opcionalmente, copia el enlace o manda el original a la papelera.</li>
+                <li>Abrís un documento local desde el Explorador, el menú contextual o «Enviar a».</li>
+                <li>Go2Drive lo sube a tu carpeta de Google Drive.</li>
+                <li>Si el archivo ya se había subido y no cambió, reutiliza la copia existente.</li>
+                <li>Tu navegador abre el documento en Google Docs, Sheets o Slides.</li>
             </ol>
         </section>
 
@@ -100,8 +99,8 @@
         <section>
             <h2>Requisitos</h2>
             <ul>
-                <li>Windows 10 u 11 (x64).</li>
-                <li>WebView2 Runtime (incluido en Windows 11 y en las instalaciones actualizadas de Windows 10).</li>
+                <li>Windows 10 u 11 (64 bits).</li>
+                <li>WebView2 Runtime (ya viene incluido en Windows 11 y en las instalaciones actualizadas de Windows 10).</li>
                 <li>Conexión a internet y una cuenta de Google con acceso a Google Drive.</li>
             </ul>
         </section>
@@ -110,8 +109,8 @@
             <h2>Privacidad</h2>
             <p>
                 Tus archivos se envían únicamente a tu propia cuenta de Google Drive cuando vos los
-                abrís con Go2Drive. La configuración, el historial y el token OAuth se guardan solo
-                en <code>%LOCALAPPDATA%\Go2Drive\</code>. No hay telemetría, analítica ni publicidad.
+                abrís con Go2Drive. La configuración, el historial y la sesión se guardan solo en
+                tu computadora. No hay telemetría, analítica ni publicidad.
                 Más detalles en la <a href="privacy.html">política de privacidad</a>.
             </p>
         </section>
@@ -122,8 +121,10 @@
     <div class="wrap">
         <span>Go2Drive · MIT License · © 2026 Bramarcor</span>
         <nav aria-label="Enlaces del pie">
+            <a href="guia.html">Guía</a>
             <a href="download.html">Descargar</a>
             <a href="privacy.html">Privacidad</a>
+            <a href="https://github.com/Bramarcor/Go2Drive" rel="noopener">GitHub</a>
             <a href="https://github.com/Bramarcor/Go2Drive/issues" rel="noopener">Soporte</a>
         </nav>
     </div>

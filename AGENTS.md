@@ -4,31 +4,38 @@ Este documento define las reglas arquitectónicas, convenciones de código y res
 
 ## 1. Arquitectura y Estructura de Carpetas Obligatoria
 
-Respetá estrictamente esta separación de responsabilidades para mantener desacoplado el disparador CLI, el núcleo de negocio, las APIs nativas de Windows y los servicios de Wails v3:
+Respetá estrictamente esta separación de responsabilidades para mantener desacoplado el disparador CLI, el núcleo de negocio, las APIs nativas de Windows y los servicios de Wails v3.
+
+**Niveles de documentación:** `docs/` es el sitio público para usuario final (sin jerga técnica ni detalles de implementación); `README.md` es la entrada para desarrolladores; `SPEC.md`, `AGENTS.md`, `CONTRIBUTING.md`, `RELEASING.md`, `UPDATES.md` y `PRIVACY.md` concentran el detalle técnico y las reglas para agentes. Mantené cada cambio en su nivel y no dupliques detalle técnico en el sitio ni en el README.
 
 ```
 go2drive/
 ├── main.go                     # Punto de entrada: delega el parseo temprano de os.Args a internal/cli
 ├── Taskfile.yml                # Pipeline oficial (Task + wails3); incluye build/Taskfile.yml por plataforma
 ├── build/                      # Assets y Taskfiles de empaquetado (config.yml, windows/, darwin/, linux/, ...)
+├── cmd/
+│   └── release-tool/           # Genera stable.json, stable.json.sig y SHA256SUMS.txt en el release
 ├── internal/
+│   ├── auth/                   # OAuth2 loopback, token.json, refresh e invalid_grant
+│   ├── browser/                # Escáner de perfiles Local State (Chrome/Edge/Brave) y apertura URL
 │   ├── cli/                    # Parseo de os.Args: archivo, --minimized, --uninstall, --version, --self-test y salida temprana
 │   ├── config/                 # Carga/guardado atómico de config.json, rutas %LOCALAPPDATA%\Go2Drive y logger rotativo
 │   ├── db/                     # SQLite (modernc.org/sqlite), migraciones y consultas WAL
-│   ├── auth/                   # OAuth2 loopback, token.json, refresh e invalid_grant
 │   ├── drive/                  # Cliente Google Drive, SHA-256, singleflight y subidas
-│   ├── ipc/                    # Servidor y cliente Named Pipe (\\.\pipe\Go2DrivePipe) + ACK
-│   ├── processor/              # Cola FIFO, worker pool (max 3), filtros y reintentos de bloqueo
-│   ├── update/                 # Feed firmado, estado y chequeo de actualizaciones (diseño en UPDATES.md)
-│   ├── ui/                     # Servicio Go expuesto al frontend vía application.NewService(...)
-│   ├── tray/                   # System Tray nativo de Wails v3 y menú dinámico
-│   ├── notify/                 # Notificaciones Toast vía servicio oficial de Wails v3 + AUMID
 │   ├── fileicons/              # Iconos .ico por familia (Word/Excel/PowerPoint/genérico)
+│   ├── ipc/                    # Servidor y cliente Named Pipe (\\.\pipe\Go2DrivePipe) + ACK
+│   ├── notify/                 # Notificaciones Toast vía servicio oficial de Wails v3 + AUMID
+│   ├── processor/              # Cola FIFO, worker pool (max 3), filtros y reintentos de bloqueo
+│   ├── release/                # Generación/firma de assets de release (stable.json, Ed25519) y chequeos de versión
+│   ├── tray/                   # System Tray nativo de Wails v3 y menú dinámico
+│   ├── ui/                     # Servicio Go expuesto al frontend vía application.NewService(...)
+│   ├── update/                 # Feed firmado, estado y chequeo de actualizaciones (diseño en UPDATES.md)
 │   ├── version/                # Versión canónica de la aplicación (0.2.1)
-│   ├── win32/                  # Mutex, Registro HKCU, SendTo, Papelera (SHFileOperationW), AUMID, portapapeles
-│   └── browser/                # Escáner de perfiles Local State (Chrome/Edge/Brave) y apertura URL
-├── docs/                       # Sitio GitHub Pages (home, descarga, privacidad)
+│   └── win32/                  # Mutex, Registro HKCU, SendTo, Papelera (SHFileOperationW), AUMID, portapapeles
+├── docs/                       # Sitio GitHub Pages para usuario final (inicio, guía de uso, descarga, privacidad)
+├── release-notes/              # Notas de cada versión (cuerpo del Release y campo notes de stable.json)
 ├── PRIVACY.md                  # Política de privacidad canónica
+├── README.md                   # Puerta de entrada para desarrolladores; el detalle vive en SPEC/CONTRIBUTING/AGENTS
 └── frontend/                   # Vite + TypeScript vanilla (sin framework de UI)
     ├── bindings/               # Código generado automáticamente por `wails3 generate bindings`
     ├── index.html
@@ -104,7 +111,7 @@ go2drive/
      go test ./...
      CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -ldflags="-H windowsgui" -o bin/go2drive.exe .
      ```
-   * Un build con `-H windowsgui` a secas **no** sirve para repartir: queda con `REPLACE_WITH_CLIENT_ID` y el login devuelve `Error 401: invalid_client`. Para un binario distribuible usá `wails3 task build` con `GO2DRIVE_CLIENT_ID` y `GO2DRIVE_CLIENT_SECRET` exportadas (ver `README.md`, sección **Build de producción**); `internal/auth.StartLoginFlow` falla con `ErrMissingCredentials` en vez de abrir el navegador cuando faltan.
+   * Un build con `-H windowsgui` a secas **no** sirve para repartir: queda con `REPLACE_WITH_CLIENT_ID` y el login devuelve `Error 401: invalid_client`. Para un binario distribuible usá `wails3 task build` con `GO2DRIVE_CLIENT_ID` y `GO2DRIVE_CLIENT_SECRET` exportadas (ver `README.md`, sección **Compilar desde el código**); `internal/auth.StartLoginFlow` falla con `ErrMissingCredentials` en vez de abrir el navegador cuando faltan.
    * En Windows, si `wails3 task build` muestra `uname`/`tail` not found y devuelve exit code 1 aunque el `.exe` se haya generado, agregá `C:\Program Files\Git\usr\bin` al `PATH` y reintentá.
 2. **Desarrollo incremental:**
    * Implementá y testeá un paquete de `internal/` a la vez antes de conectarlo a `internal/ui/` y `frontend/`.

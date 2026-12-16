@@ -6,3 +6,4 @@ dist
 frontend/dist
 frontend/node_modules
 build.log
+*.local.md

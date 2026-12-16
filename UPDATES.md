@@ -168,7 +168,7 @@ Las releases publican `SHA256SUMS.txt` y `stable.json` con el SHA-256 del `.exe`
 
 #### Sitio público
 
-- Sitio estático en `docs/` publicado con GitHub Pages (`main` → `/docs`): `https://bramarcor.github.io/Go2Drive/` con `index.html`, `download.html` y `privacy.html` (assets en `docs/assets/`).
+- Sitio estático en `docs/` publicado con GitHub Pages (`main` → `/docs`): `https://bramarcor.github.io/Go2Drive/` con `index.html`, `guia.html`, `download.html` y `privacy.html` (assets en `docs/assets/`).
 - `PRIVACY.md` en la raíz del repo, enlazado desde `README.md` y desde el sitio.
 
 ---

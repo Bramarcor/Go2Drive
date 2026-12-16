@@ -1,6 +1,6 @@
 # SPEC.md — Go2Drive (Especificación Funcional y Técnica)
 
-> **Versión del documento:** `0.2.1` · **Actualizado:** 2026-12-15
+> **Versión del documento:** `0.2.1` · **Actualizado:** 2026-12-16
 > **Implementación de referencia:** `bin\go2drive.exe` (Go 1.27.5, Wails v3.1.0)
 > **Documento vivo:** describe el comportamiento esperado del producto. Si algo no coincide con el código, la fuente de verdad es el código; este documento puede atrasarse respecto de refactors recientes.
 
@@ -139,6 +139,7 @@ Al recibir una ruta válida por el Named Pipe:
 | `config.json` | Configuración del usuario, escritura atómica. |
 | `history.db` (+ `-wal`, `-shm`) | Historial y caché anti-duplicados. |
 | `token.json` | Token OAuth con `account_email`, escritura atómica. |
+| `update-state.json` | Estado del updater: versión omitida y aviso único por versión. |
 | `app.log` (+ `.1`, `.2`) | Log rotativo de 5 MB con 2 respaldos. |
 | `crash.log` | Volcados de pánicos de runtime (sin consola por `-H windowsgui`). |
 | `app.ico` | Icono para registro, accesos y toasts. |
@@ -205,6 +206,30 @@ CREATE INDEX IF NOT EXISTS idx_uploaded_at
   "update_channel": "stable"
 }
 ```
+
+| Clave | Default | Descripción |
+| --- | --- | --- |
+| `root_folder_name` | `"Go2Drive"` | Carpeta raíz en Drive. |
+| `root_folder_id` | `""` | ID resuelto de la carpeta raíz (automático). |
+| `date_subfolders_enabled` | `false` | Activa subcarpetas por fecha. |
+| `date_subfolder_mode` | `"monthly"` | `daily`, `weekly` o `monthly`. |
+| `convert_to_google_format` | `false` | Convertir siempre a Docs/Sheets/Slides. |
+| `auto_convert_legacy_formats` | `true` | Convertir `.doc`, `.xls`, `.ppt`. |
+| `overwrite_modified_files` | `false` | Sobrescribir al reabrir un archivo modificado. |
+| `single_file_mode` | `false` | Modo archivo único. |
+| `single_file_folder_name` | `"Archivo actual"` | Subcarpeta del modo archivo único. |
+| `enabled_extensions` | 6 de Office | Extensiones interceptadas (11 posibles). |
+| `browser_binary_path` | `""` | Navegador; vacío = predeterminado del sistema. |
+| `browser_profile_dir` | `""` | Perfil de Chromium. |
+| `copy_link_to_clipboard` | `false` | Copiar el enlace al portapapeles. |
+| `trash_local_after_upload` | `false` | Enviar el original a la Papelera de Windows. |
+| `start_with_windows` | `true` | Crear el valor `Run` de `HKCU`. |
+| `context_menu_enabled` | `true` | Registrar "Abrir con Go2Drive". |
+| `sendto_shortcut_enabled` | `true` | Crear el acceso de "Enviar a". |
+| `custom_client_id` | `""` | Sobreescribe el `client_id` embebido. |
+| `custom_client_secret` | `""` | Sobreescribe el `client_secret` embebido. |
+| `auto_check_updates` | `true` | Buscar actualizaciones automáticamente. |
+| `update_channel` | `"stable"` | Canal de actualizaciones (`stable`). |
 
 Extensiones soportadas: `.docx`, `.doc`, `.xlsx`, `.xls`, `.pptx`, `.ppt`, `.csv`, `.ods`, `.odt`, `.odp`, `.rtf`. Por defecto solo vienen activas las 6 de Office.
 
@@ -331,7 +356,7 @@ El diseño completo está en [`UPDATES.md`](UPDATES.md). Resumen de las decision
 * El `.exe` se reemplaza **en su ruta actual**. Las asociaciones HKCU, el Run key, SendTo y los ProgIDs apuntan a `os.Executable()`, así que no hay que reinstalar ni reescribir el registro.
 * El feed es un manifest público (`stable.json`) con digest SHA-256 y firma Ed25519; la clave privada nunca se commitea y la pública se embebe en el binario.
 * El proyecto vive en **GitHub público** (`Bramarcor/Go2Drive`): el feed (`stable.json` + `stable.json.sig`) y los binarios se publican como **GitHub Releases** desde **GitHub Actions**. Los binarios se publican sin firma Authenticode; la integridad se protege con SHA-256 y la firma Ed25519 del manifest. La antigua rama huérfana `releases` de GitLab (archivo histórico de `v0.1.0`) fue eliminada (ver [`RELEASING.md`](RELEASING.md) y [`UPDATES.md`](UPDATES.md)).
-* Sitio público en GitHub Pages (`docs/`): <https://bramarcor.github.io/Go2Drive/> con home, descarga y privacidad (`PRIVACY.md`).
+* Sitio público en GitHub Pages (`docs/`): <https://bramarcor.github.io/Go2Drive/> con inicio, guía de uso, descarga y privacidad (`PRIVACY.md`).
 * **Invariante:** `updater.HandleHelperMode()` debe ejecutarse antes del mutex de instancia única en `main.go`.
 * El binario `0.1.0` no incluye updater; la primera actualización a `0.2.0` se instala manualmente una sola vez.
 * Integración Hito 3: `internal/update.Manager` centraliza estado persistente (`update-state.json`), skip, notificación única y ticker propio; la UI expone la tarjeta **Actualizaciones** y el tray/toast abren esa tarjeta sin reiniciar. `Queue.Busy()` + confirmación protegen subidas en curso, y una carpeta no escribible cae en descarga manual. Decisiones detalladas en [`UPDATES.md`](UPDATES.md) §11.
@@ -342,7 +367,7 @@ El diseño completo está en [`UPDATES.md`](UPDATES.md). Resumen de las decision
 
 ### 11.1. Versión
 
-* Fuente canónica en Go: `internal/version/version.go` (`0.2.0`).
+* Fuente canónica en Go: `internal/version/version.go` (`0.2.1`).
 * Réplicas que deben mantenerse sincronizadas (validadas por `wails3 task version:check`):
   * `build/config.yml`
   * `frontend/package.json` y `frontend/package-lock.json`
