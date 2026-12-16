@@ -7,7 +7,6 @@ on:
 
 permissions:
   contents: write
-  actions: read
 
 concurrency:
   group: release-${{ github.ref }}
@@ -114,79 +113,6 @@ jobs:
             exit 1
           }
 
-      - name: Detect SignPath configuration
-        shell: bash
-        env:
-          SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
-          SIGNPATH_ORGANIZATION_ID: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
-        run: |
-          set -euo pipefail
-          has_token=false
-          has_org=false
-          [[ -n "${SIGNPATH_API_TOKEN:-}" ]] && has_token=true
-          [[ -n "${SIGNPATH_ORGANIZATION_ID:-}" ]] && has_org=true
-          if [[ "$has_token" == true && "$has_org" == true ]]; then
-            echo "SIGNPATH_ENABLED=true" >> "$GITHUB_ENV"
-            echo "SignPath activo: el binario se firmará con Authenticode antes de hashear."
-          elif [[ "$has_token" == true || "$has_org" == true ]]; then
-            echo "::error::Solo uno de SIGNPATH_API_TOKEN / SIGNPATH_ORGANIZATION_ID está configurado; cargá ambos o ninguno."
-            exit 1
-          else
-            echo "SIGNPATH_ENABLED=false" >> "$GITHUB_ENV"
-            echo "SignPath inactivo: el binario se publicará sin firma Authenticode."
-          fi
-
-      - name: Upload unsigned binary for SignPath
-        id: upload-unsigned-artifact
-        if: env.SIGNPATH_ENABLED == 'true'
-        uses: actions/upload-artifact@v7
-        with:
-          name: go2drive-unsigned
-          path: bin/go2drive.exe
-          archive: false
-          if-no-files-found: error
-
-      - name: Sign binary with SignPath
-        if: env.SIGNPATH_ENABLED == 'true'
-        uses: signpath/github-action-submit-signing-request@v3
-        with:
-          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
-          organization-id: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
-          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'go2drive' }}
-          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
-          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG || 'go2drive-release' }}
-          github-artifact-id: ${{ steps.upload-unsigned-artifact.outputs.artifact-id }}
-          wait-for-completion: true
-          wait-for-completion-timeout-in-seconds: 3600
-          output-artifact-directory: dist/signed
-          skip-decompress: true
-          parameters: |
-            version: "${{ env.RELEASE_VERSION }}"
-
-      - name: Verify Authenticode signature
-        if: env.SIGNPATH_ENABLED == 'true'
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $exe = 'dist/signed/go2drive.exe'
-          if (-not (Test-Path $exe)) { throw "No se encontró el binario firmado: $exe" }
-          $sig = Get-AuthenticodeSignature $exe
-          if ($sig.Status -ne 'Valid') {
-            throw "Firma Authenticode inválida: $($sig.Status) $($sig.StatusMessage)"
-          }
-          if ($sig.SignerCertificate.Subject -notmatch 'SignPath Foundation') {
-            throw "Firmante inesperado: $($sig.SignerCertificate.Subject)"
-          }
-          if ($null -eq $sig.TimeStamperCertificate) {
-            throw 'La firma Authenticode no tiene timestamp RFC 3161.'
-          }
-          $versionOut = (& $exe --version | Out-String).Trim()
-          if ($LASTEXITCODE -ne 0 -or $versionOut -ne $env:RELEASE_VERSION) {
-            throw "Smoke test --version del binario firmado falló: '$versionOut' (esperado '$env:RELEASE_VERSION')"
-          }
-          Write-Output "Firma Authenticode válida: $($sig.SignerCertificate.Subject)"
-          Write-Output "Timestamp RFC 3161: $($sig.TimeStamperCertificate.Subject)"
-
       - name: Generate signed update manifest
         shell: bash
         env:
@@ -198,11 +124,7 @@ jobs:
             exit 1
           fi
           mkdir -p dist/release
-          if [[ "${SIGNPATH_ENABLED:-false}" == "true" ]]; then
-            cp dist/signed/go2drive.exe dist/release/go2drive-windows-amd64.exe
-          else
-            cp bin/go2drive.exe dist/release/go2drive-windows-amd64.exe
-          fi
+          cp bin/go2drive.exe dist/release/go2drive-windows-amd64.exe
           go run ./cmd/release-tool manifest \
             --version "$RELEASE_VERSION" \
             --repo "${{ github.repository }}" \

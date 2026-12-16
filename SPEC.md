@@ -301,8 +301,8 @@ La ventana se crea de forma diferida y los cambios se guardan solos ~300 ms desp
 | **4. Frontend de 4 pestañas, bindings, autosave, desinstalación por UI/CLI y build de release** | ✅ Implementado |
 | **5. Sistema de actualizaciones (feed firmado, descarga, UI/tray y swap in-place)** | ✅ Implementado (Hitos 2-3; ver [`UPDATES.md`](UPDATES.md)) |
 | **Pipeline de release en GitHub Actions (`version:check`, `release:prepare`, `release.yml`)** | ✅ Implementado y validado (Hito 4): `v0.2.0` y `v0.2.1` publicados y auto-actualización `0.2.0 → 0.2.1` verificada |
-| **Sitio GitHub Pages (`docs/`), Code signing policy y política de privacidad** | ✅ Publicado: <https://bramarcor.github.io/Go2Drive/> (requisitos de postulación a SignPath Foundation) |
-| **Empaquetado NSIS/MSIX, firma de código y metadatos de producto definitivos** | 🚧 Metadatos, sitio, formulario enviado e integración de firma preparada en CI (apagada); aprobación de SignPath pendiente (Hito 5) |
+| **Sitio GitHub Pages (`docs/`) y política de privacidad** | ✅ Publicado: <https://bramarcor.github.io/Go2Drive/> |
+| **Empaquetado NSIS/MSIX, firma de código y metadatos de producto definitivos** | 🚧 Metadatos y sitio listos; firma Authenticode no implementada (binarios sin firma) y sin instalador definitivo |
 
 ### 10.1. Limitaciones conocidas
 
@@ -312,7 +312,7 @@ La ventana se crea de forma diferida y los cambios se guardan solos ~300 ms desp
 * No vigila carpetas; la intercepción es por apertura o CLI.
 * El modo archivo único no usa historial ni deduplicación.
 * La UI está en español y no tiene i18n.
-* Sin instalador definitivo ni firma de código activa (SignPath pendiente de aprobación; `v0.2.0`/`v0.2.1` sin firmar); los metadatos de producto son `Bramarcor` / `Go2Drive` / `com.bramarcor.go2drive` y la licencia es MIT.
+* Sin instalador definitivo ni firma de código (los binarios se publican sin firma Authenticode; SmartScreen o Smart App Control pueden advertir); los metadatos de producto son `Bramarcor` / `Go2Drive` / `com.bramarcor.go2drive` y la licencia es MIT.
 
 ### 10.2. Próximos pasos
 
@@ -320,7 +320,7 @@ La ventana se crea de forma diferida y los cambios se guardan solos ~300 ms desp
 * Soportar múltiples cuentas de Google.
 * Vigilancia opcional de carpetas.
 * Historial visible en la UI.
-* Firma de código con SignPath Foundation (Hito 5 de [`UPDATES.md`](UPDATES.md)) e instalador definitivo.
+* Instalador definitivo (la firma Authenticode no está implementada).
 * Internacionalización de la interfaz.
 
 ### 10.3. Sistema de actualizaciones (implementado en `main`)
@@ -330,9 +330,8 @@ El diseño completo está en [`UPDATES.md`](UPDATES.md). Resumen de las decision
 * Se usa el updater nativo de Wails v3 (`app.Updater`), que reutiliza el mismo binario como helper de swap: no agrega un `.exe` auxiliar ni requiere CGO.
 * El `.exe` se reemplaza **en su ruta actual**. Las asociaciones HKCU, el Run key, SendTo y los ProgIDs apuntan a `os.Executable()`, así que no hay que reinstalar ni reescribir el registro.
 * El feed es un manifest público (`stable.json`) con digest SHA-256 y firma Ed25519; la clave privada nunca se commitea y la pública se embebe en el binario.
-* El proyecto vive en **GitHub público** (`Bramarcor/Go2Drive`): el feed (`stable.json` + `stable.json.sig`) y los binarios se publican como **GitHub Releases** desde **GitHub Actions**; la firma Authenticode con **SignPath Foundation** se incorpora en el Hito 5. La antigua rama huérfana `releases` de GitLab (archivo histórico de `v0.1.0`) fue eliminada (ver [`RELEASING.md`](RELEASING.md) y [`UPDATES.md`](UPDATES.md)).
-* Sitio público en GitHub Pages (`docs/`): <https://bramarcor.github.io/Go2Drive/> con home, descarga, **Code signing policy** (`CODE_SIGNING.md`) y privacidad (`PRIVACY.md`); cada `release-notes/vX.Y.Z.md` enlaza la política.
-* Integración de firma preparada y apagada: `.signpath/artifact-configuration.xml` + pasos condicionales en `.github/workflows/release.yml`. Se activa solo con `SIGNPATH_API_TOKEN` + `SIGNPATH_ORGANIZATION_ID`; sin secretos publica sin firmar y con uno solo falla. Orden obligatorio: build → firma Authenticode + verificación → hash/manifest → Draft (ver `.signpath/README.md` y `RELEASING.md` §6).
+* El proyecto vive en **GitHub público** (`Bramarcor/Go2Drive`): el feed (`stable.json` + `stable.json.sig`) y los binarios se publican como **GitHub Releases** desde **GitHub Actions**. Los binarios se publican sin firma Authenticode; la integridad se protege con SHA-256 y la firma Ed25519 del manifest. La antigua rama huérfana `releases` de GitLab (archivo histórico de `v0.1.0`) fue eliminada (ver [`RELEASING.md`](RELEASING.md) y [`UPDATES.md`](UPDATES.md)).
+* Sitio público en GitHub Pages (`docs/`): <https://bramarcor.github.io/Go2Drive/> con home, descarga y privacidad (`PRIVACY.md`).
 * **Invariante:** `updater.HandleHelperMode()` debe ejecutarse antes del mutex de instancia única en `main.go`.
 * El binario `0.1.0` no incluye updater; la primera actualización a `0.2.0` se instala manualmente una sola vez.
 * Integración Hito 3: `internal/update.Manager` centraliza estado persistente (`update-state.json`), skip, notificación única y ticker propio; la UI expone la tarjeta **Actualizaciones** y el tray/toast abren esa tarjeta sin reiniciar. `Queue.Busy()` + confirmación protegen subidas en curso, y una carpeta no escribible cae en descarga manual. Decisiones detalladas en [`UPDATES.md`](UPDATES.md) §11.
